@@ -17,7 +17,7 @@ RUNTIME_EFFICIENCY = 0.85
 # Supply dips: the input voltage is compared with its own recent average.
 DIP_RECOVERED = 1  # seconds back to normal before a dip counts as finished
 DIP_MAX = 60  # after this long, the lower voltage is accepted as the new normal
-DIP_SETTLE = 3  # ignore the ramp when the power comes back
+DIP_SETTLE = 10  # seconds; a USB-C supply starts at 5 V and takes a few to agree on 15 V
 LOW_MARGIN = 10  # alert this many percentage points before the automatic shutdown
 DIP_AVERAGE = 600  # seconds, how slowly the normal voltage follows the readings
 
@@ -174,7 +174,7 @@ class Sampler:
         """Log when the power supply sags without failing. Needs two low readings in a row."""
         if not reading.plugged_in:
             # The voltage also falls at the start of an outage: that is not a separate dip.
-            if self._dip and now - self._dip["start"] > DIP_SETTLE:
+            if self._dip and now - self._dip["start"] > 3:
                 self._end_dip(now)
             self._dip = self._last_v = None
             self._unplugged_at = now

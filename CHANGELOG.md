@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- Fixed: the first seconds after the power came back could be logged as a supply dip.
+
 ## 1.3.0
 
 - New setting `PM_ALERTS`: choose which phone alerts to receive.

@@ -202,7 +202,7 @@ class DipTest(Base):
         self.device.plugged = False
         self.feed(T0 + 2.2, [1] * 20)
         self.device.plugged = True
-        self.feed(T0 + 4.2, [5, 9, 12] + [15] * 60)
+        self.feed(T0 + 4.2, [5.1] * 40 + [15] * 100)  # USB-C negotiation, as seen on a real board
         history = self.store.history("day", T0 + 4000)
         self.assertEqual((len(history["dips"]), len(history["outages"])), (0, 1))
 
