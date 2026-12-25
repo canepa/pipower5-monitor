@@ -1,0 +1,4 @@
+*
+!pipower5_monitor
+!docker/data
+**/__pycache__

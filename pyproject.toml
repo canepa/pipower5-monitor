@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pipower5-monitor"
+description = "Lightweight, read-only web dashboard with history for the SunFounder PiPower 5 UPS"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+dependencies = []
+dynamic = ["version"]
+
+[project.scripts]
+pipower5-monitor = "pipower5_monitor.__main__:main"
+
+[tool.setuptools]
+packages = ["pipower5_monitor"]
+
+[tool.setuptools.package-data]
+pipower5_monitor = ["static/*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "pipower5_monitor.__version__" }

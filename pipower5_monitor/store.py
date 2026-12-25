@@ -1,0 +1,159 @@
+"""History in a single SQLite file: one row per minute, plus the outages."""
+
+import os
+import sqlite3
+import time
+from contextlib import closing
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS minutes (
+    ts          INTEGER PRIMARY KEY,  -- start of the minute, unix time
+    n           INTEGER NOT NULL,     -- readings averaged into this row
+    battery     REAL NOT NULL,        -- percent
+    battery_v   REAL NOT NULL,
+    input_w     REAL NOT NULL,
+    output_w    REAL NOT NULL,
+    output_max  REAL NOT NULL,
+    input_wh    REAL NOT NULL,
+    output_wh   REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS outages (
+    id            INTEGER PRIMARY KEY,
+    start         INTEGER NOT NULL,
+    end           INTEGER,            -- NULL while the outage is in progress
+    battery_start INTEGER NOT NULL,
+    battery_end   INTEGER NOT NULL,
+    output_wh     REAL NOT NULL DEFAULT 0,
+    approximate   INTEGER NOT NULL DEFAULT 0  -- the monitor was off when power returned
+);
+CREATE INDEX IF NOT EXISTS outages_start ON outages (start);
+PRAGMA user_version = 1;
+"""
+
+RANGES = {"day": 86400, "week": 7 * 86400, "month": 30 * 86400, "year": 365 * 86400}
+BUCKETS = (60, 300, 900, 1800, 3600, 7200, 14400, 43200, 86400)
+MAX_POINTS = 400
+
+
+class Store:
+    def __init__(self, path):
+        self.path = path
+        folder = os.path.dirname(os.path.abspath(path))
+        os.makedirs(folder, exist_ok=True)
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.execute("PRAGMA journal_mode = WAL")
+        # FULL: what is committed survives a sudden power loss. This is a UPS log.
+        self.db.execute("PRAGMA synchronous = FULL")
+        self.db.executescript(SCHEMA)
+
+    def close(self):
+        self.db.close()
+
+    # --- writing (sampler thread only) ---
+
+    def add_minute(self, ts, n, battery, battery_v, input_w, output_w, output_max, input_wh, output_wh):
+        with self.db:
+            self.db.execute(
+                """INSERT INTO minutes VALUES (?,?,?,?,?,?,?,?,?)
+                ON CONFLICT (ts) DO UPDATE SET
+                    battery   = (battery   * n + excluded.battery   * excluded.n) / (n + excluded.n),
+                    battery_v = (battery_v * n + excluded.battery_v * excluded.n) / (n + excluded.n),
+                    input_w   = (input_w   * n + excluded.input_w   * excluded.n) / (n + excluded.n),
+                    output_w  = (output_w  * n + excluded.output_w  * excluded.n) / (n + excluded.n),
+                    output_max = max(output_max, excluded.output_max),
+                    input_wh  = input_wh  + excluded.input_wh,
+                    output_wh = output_wh + excluded.output_wh,
+                    n = n + excluded.n""",
+                (ts, n, battery, battery_v, input_w, output_w, output_max, input_wh, output_wh),
+            )
+
+    def open_outage(self):
+        """The outage in progress as (id, output_wh), or None."""
+        return self.db.execute(
+            "SELECT id, output_wh FROM outages WHERE end IS NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+
+    def start_outage(self, ts, battery):
+        with self.db:
+            return self.db.execute(
+                "INSERT INTO outages (start, battery_start, battery_end) VALUES (?,?,?)",
+                (int(ts), battery, battery),
+            ).lastrowid
+
+    def update_outage(self, outage_id, battery, output_wh, end=None, approximate=False):
+        with self.db:
+            self.db.execute(
+                "UPDATE outages SET battery_end=?, output_wh=?, end=?, approximate=? WHERE id=?",
+                (battery, output_wh, None if end is None else int(end), int(approximate), outage_id),
+            )
+
+    def prune(self, days, now=None):
+        if days > 0:
+            limit = int((time.time() if now is None else now) - days * 86400)
+            with self.db:
+                self.db.execute("DELETE FROM minutes WHERE ts < ?", (limit,))
+                self.db.execute("DELETE FROM outages WHERE end < ?", (limit,))
+
+    # --- reading (one short-lived connection per call, safe from any thread) ---
+
+    def _reader(self):
+        db = sqlite3.connect(self.path, timeout=5)
+        db.execute("PRAGMA query_only = 1")
+        db.row_factory = sqlite3.Row
+        return closing(db)
+
+    def history(self, range_name, now=None):
+        now = int(time.time() if now is None else now)
+        start = now - RANGES[range_name]
+        with self._reader() as db:
+            first = db.execute("SELECT min(ts) FROM minutes WHERE ts >= ?", (start,)).fetchone()[0]
+            if first is not None:
+                start = max(start, first)
+            span = now - start
+            bucket = next((b for b in BUCKETS if span / b <= MAX_POINTS), BUCKETS[-1])
+            offset = time.localtime(now).tm_gmtoff  # align daily buckets to local midnight
+            rows = db.execute(
+                """SELECT (ts + :off) / :b * :b - :off AS t,
+                    sum(battery * n) / sum(n), min(battery),
+                    sum(input_w * n) / sum(n), sum(output_w * n) / sum(n), max(output_max)
+                FROM minutes WHERE ts >= :start AND ts <= :now GROUP BY 1 ORDER BY 1""",
+                {"off": offset, "b": bucket, "start": start, "now": now},
+            ).fetchall()
+            total = db.execute(
+                """SELECT sum(input_wh), sum(output_wh), sum(output_w * n) / sum(n), max(output_max)
+                FROM minutes WHERE ts >= ? AND ts <= ?""",
+                (start, now),
+            ).fetchone()
+            outages = [
+                dict(row)
+                for row in db.execute(
+                    "SELECT * FROM outages WHERE coalesce(end, ?) >= ? AND start <= ? ORDER BY start DESC",
+                    (now, start, now),
+                )
+            ]
+
+        def r(value, digits=2):
+            return None if value is None else round(value, digits)
+
+        for outage in outages:
+            outage["approximate"] = bool(outage["approximate"])
+            outage["output_wh"] = r(outage["output_wh"])
+        return {
+            "range": range_name,
+            "start": start,
+            "end": now,
+            "bucket": bucket,
+            "columns": ["ts", "battery", "battery_min", "input_w", "output_w", "output_max"],
+            "points": [[row[0], *(r(v) for v in tuple(row)[1:])] for row in rows],
+            "summary": {
+                "input_wh": r(total[0]),
+                "output_wh": r(total[1]),
+                "output_avg_w": r(total[2]),
+                "output_max_w": r(total[3]),
+                "outages": len(outages),
+                "outage_seconds": sum(
+                    min(o["end"] or now, now) - max(o["start"], start) for o in outages
+                ),
+            },
+            "outages": outages,
+        }

@@ -1,0 +1,39 @@
+[Unit]
+Description=PiPower 5 web dashboard with history (read-only)
+After=network.target time-set.target
+
+[Service]
+ExecStart=/usr/bin/python3 -m pipower5_monitor
+WorkingDirectory=/opt/pipower5-monitor
+Environment=PM_DB=/var/lib/pipower5-monitor/pipower5-monitor.db PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=-/etc/default/pipower5-monitor
+StateDirectory=pipower5-monitor
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+
+# An unprivileged, throwaway user that can only reach the I2C bus and its own data.
+DynamicUser=yes
+SupplementaryGroups=i2c
+DevicePolicy=closed
+DeviceAllow=char-i2c rw
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

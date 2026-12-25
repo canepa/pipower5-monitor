@@ -1,0 +1,43 @@
+#!/bin/sh
+# Installs or updates PiPower 5 Monitor as a systemd service.
+set -eu
+cd "$(dirname "$0")"
+
+fail() { echo "Error: $*" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || fail "run it with sudo"
+/usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' || fail "Python 3.9 or later is needed"
+ls /dev/i2c-* >/dev/null 2>&1 || fail "I2C is off: enable it with 'raspi-config nonint do_i2c 0', then reboot"
+getent group i2c >/dev/null || fail "the 'i2c' group does not exist"
+
+rm -rf /opt/pipower5-monitor/pipower5_monitor
+mkdir -p /opt/pipower5-monitor
+cp -r pipower5_monitor /opt/pipower5-monitor/
+rm -rf /opt/pipower5-monitor/pipower5_monitor/__pycache__
+chown -R root:root /opt/pipower5-monitor
+chmod -R u=rwX,go=rX /opt/pipower5-monitor
+install -m 644 systemd/pipower5-monitor.service /etc/systemd/system/
+[ -e /etc/default/pipower5-monitor ] || cat > /etc/default/pipower5-monitor <<'EOF'
+# Settings for PiPower 5 Monitor. After a change: sudo systemctl restart pipower5-monitor
+#PM_PORT=8765
+#PM_HOST=0.0.0.0
+#PM_I2C_BUS=1
+#PM_INTERVAL=5
+#PM_BATTERY_WH=14.8
+#PM_RETENTION_DAYS=0
+EOF
+systemctl daemon-reload
+systemctl enable --quiet pipower5-monitor
+systemctl restart pipower5-monitor
+
+port=$(sed -n 's/^PM_PORT=//p' /etc/default/pipower5-monitor | tail -n 1)
+url="http://127.0.0.1:${port:-8765}"
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 1
+    if /usr/bin/python3 -c "import sys,urllib.request as u; u.urlopen(sys.argv[1], timeout=3)" "$url/healthz" 2>/dev/null; then
+        echo "Running: http://$(hostname -I | cut -d' ' -f1):${port:-8765}/"
+        exit 0
+    fi
+done
+echo "Installed, but it is not reading the UPS yet. Recent log:" >&2
+journalctl -u pipower5-monitor -n 10 --no-pager >&2
+exit 1

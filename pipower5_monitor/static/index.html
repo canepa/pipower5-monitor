@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PiPower 5 Monitor</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script src="i18n.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>PiPower 5 <span id="demo" hidden></span></h1>
+    <div class="side"><p id="updated" role="status"></p><select id="lang"></select></div>
+  </header>
+
+  <section class="tiles" id="live">
+    <div class="tile hero">
+      <span class="label" data-t="battery"></span>
+      <span class="value" id="battery">–</span>
+      <div class="meter" id="meter" role="img"><i></i></div>
+      <span class="note" id="battery-note"></span>
+    </div>
+    <div class="tile">
+      <span class="label" data-t="source"></span>
+      <span class="value" id="source">–</span>
+      <span class="note" id="source-note"></span>
+    </div>
+    <div class="tile">
+      <span class="label" data-t="output"></span>
+      <span class="value" id="output">–</span>
+      <span class="note" id="output-note"></span>
+    </div>
+    <div class="tile">
+      <span class="label" data-t="input"></span>
+      <span class="value" id="input">–</span>
+      <span class="note" id="input-note"></span>
+    </div>
+    <div class="tile">
+      <span class="label" data-t="runtime"></span>
+      <span class="value" id="runtime">–</span>
+      <span class="note" id="runtime-note"></span>
+    </div>
+  </section>
+
+  <nav id="ranges">
+    <button data-range="day"></button>
+    <button data-range="week"></button>
+    <button data-range="month"></button>
+    <button data-range="year"></button>
+  </nav>
+
+  <div id="history">
+    <section class="tiles">
+      <div class="tile"><span class="label" data-t="energy"></span><span class="value" id="energy">–</span><span class="note" id="energy-note"></span></div>
+      <div class="tile"><span class="label" data-t="average"></span><span class="value" id="average">–</span><span class="note" id="average-note"></span></div>
+      <div class="tile"><span class="label" data-t="outages"></span><span class="value" id="outages">–</span><span class="note" id="outages-note"></span></div>
+    </section>
+
+    <section class="card">
+      <h2 data-t="powerTitle"></h2>
+      <div class="legend">
+        <span><i class="key s1"></i><span data-t="input"></span></span>
+        <span><i class="key s2"></i><span data-t="output"></span></span>
+        <span class="outage-key"><i class="key band"></i><span data-t="outage"></span></span>
+      </div>
+      <div class="chart" id="power-chart"></div>
+    </section>
+
+    <section class="card">
+      <h2 data-t="batteryTitle"></h2>
+      <div class="legend outage-key"><span><i class="key band"></i><span data-t="outage"></span></span></div>
+      <div class="chart" id="battery-chart"></div>
+    </section>
+
+    <section class="card">
+      <h2 data-t="outages"></h2>
+      <p id="no-outages" data-t="noOutages"></p>
+      <div class="scroll"><table id="outage-table"></table></div>
+    </section>
+
+    <details class="card" id="data">
+      <summary data-t="table"></summary>
+      <div class="scroll tall"><table id="data-table"></table></div>
+    </details>
+  </div>
+</main>
+</body>
+</html>

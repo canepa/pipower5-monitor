@@ -1,0 +1,156 @@
+# PiPower 5 Monitor
+
+A lightweight, **read-only** web dashboard with history for the [SunFounder PiPower 5](https://www.sunfounder.com/) UPS for Raspberry Pi.
+
+*[Leggi in italiano](README.it.md)*
+
+![Dashboard with simulated data](docs/screenshot.png)
+
+- **Live state**: battery, power source, input and output power, estimated runtime
+- **History**: power and battery charts by day, week, month and year, energy used
+- **Outage log**: start, duration, battery and energy used, even if the Pi restarts in the middle of one
+- **Light**: about 15 MB of RAM, one small SQLite file, no Python packages to install
+- **Safe to leave on**: it cannot change settings or shut anything down, and it runs without root
+- Works on phones, follows the light or dark theme, in 10 languages
+- JSON API, ready for [Homepage](https://gethomepage.dev) and similar tools
+
+> Unofficial project, not affiliated with SunFounder. It **does not replace** SunFounder's `pipower5` service, which handles the safe shutdown when the battery runs low: keep it installed. The two run side by side.
+
+## Requirements
+
+- Raspberry Pi with a PiPower 5 and I2C enabled (`sudo raspi-config nonint do_i2c 0`, then reboot)
+- Raspberry Pi OS or another Debian-based system with systemd and Python 3.9+, **or** Docker
+
+Developed and tested on a Raspberry Pi 5 with Debian 13. Other UPS models are not supported.
+
+## Install
+
+### Native (recommended)
+
+```sh
+git clone https://github.com/canepa/pipower5-monitor.git
+cd pipower5-monitor
+sudo ./install.sh
+```
+
+Then open `http://<address of the Pi>:8765/`. To update, run `git pull` and `sudo ./install.sh` again: the history is kept.
+
+To remove it, run `sudo ./uninstall.sh`. Add `--purge` to delete the history too.
+
+### Docker
+
+```sh
+git clone https://github.com/canepa/pipower5-monitor.git
+cd pipower5-monitor
+echo "I2C_GID=$(stat -c %g /dev/i2c-1)" > .env
+echo "TZ=$(cat /etc/timezone 2>/dev/null || echo UTC)" >> .env
+docker compose up -d
+```
+
+The container is not privileged: it only gets `/dev/i2c-1`, runs as an unprivileged user and has a read-only file system. The history is in the `data` volume.
+
+Which one? They do the same things. Native is a little lighter; Docker is handy if you already manage everything with containers. Do not run both on the same port.
+
+### Try it without the hardware
+
+```sh
+python3 -m pipower5_monitor --demo
+```
+
+Then open `http://localhost:8765/`. The data is simulated, and the page says so.
+
+## Settings
+
+Native: edit `/etc/default/pipower5-monitor`, then `sudo systemctl restart pipower5-monitor`. Docker: add them under `environment` in `compose.yaml`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PM_PORT` | `8765` | Port |
+| `PM_HOST` | `0.0.0.0` | Listen address. `127.0.0.1` = this computer only |
+| `PM_INTERVAL` | `5` | Seconds between readings (1-60) |
+| `PM_RETENTION_DAYS` | `0` | Delete history older than this. `0` = keep everything |
+| `PM_BATTERY_WH` | `14.8` | Battery energy, used for the runtime estimate |
+| `PM_I2C_BUS` | `1` | I2C bus number |
+| `PM_DB` | set by the installer | Database file |
+
+With Docker, change the port in `ports` rather than with `PM_PORT`.
+
+## Languages
+
+The page follows the browser's language: English, Italian, German, French, Spanish, Portuguese, Dutch, Polish, Japanese and Simplified Chinese. Any other language gets English. To use a different one, pick it from the menu at the top right: the choice is remembered in that browser. For a link in a fixed language, add it to the address: `http://<address>:8765/?lang=de`.
+
+Corrections and new languages are welcome: they are all in [`i18n.js`](pipower5_monitor/static/i18n.js), and the tests check that nothing is missing.
+
+## Homepage widget
+
+```yaml
+- PiPower 5:
+    icon: mdi-battery
+    href: http://192.168.1.10:8765/
+    widget:
+      type: customapi
+      url: http://192.168.1.10:8765/api/status
+      refreshInterval: 15000
+      mappings:
+        - { field: battery_percent, label: Battery, format: text, suffix: "%" }
+        - field: source
+          label: Source
+          format: text
+          remap:
+            - { value: ac, to: Mains }
+            - { value: battery, to: Battery }
+        - { field: input_power, label: Input, format: text, suffix: W }
+        - { field: output_power, label: Output, format: text, suffix: W }
+```
+
+## API
+
+| Path | Returns |
+|---|---|
+| `/api/status` | The latest reading. 503 if the UPS has not been readable for a while |
+| `/api/history?range=day` | Points, totals and outages. `range`: `day`, `week`, `month`, `year` |
+| `/healthz` | 200 while the UPS is being read, otherwise 503 |
+
+Units are V, A, W and Wh; times are Unix timestamps. `source` is `ac` or `battery`. `battery_current` is negative while discharging.
+
+## Security
+
+The page has no login. Anyone who can reach the port can see the UPS data, but cannot change anything: the server only answers GET and HEAD, and the program never writes settings to the board. Do not expose it directly to the Internet; put it behind a reverse proxy with authentication, or a VPN. It works under a subpath too, as long as the proxy strips the prefix and the address ends with `/`.
+
+## How it works
+
+Every 5 seconds the program reads one 25-byte block of registers from the board (I2C address `0x5C`). Readings are averaged and saved once a minute, which keeps SSD and SD card writes low. A change in the power state is confirmed by a second reading before it is logged, and the start and end of an outage are saved immediately.
+
+Good to know:
+
+- An outage shorter than the reading interval can be missed.
+- If the Pi was off when the power came back, the end of the outage is the time it restarted, marked "approx.".
+- The runtime is a rough estimate: nominal battery energy down to the shutdown threshold, minus 15% for losses, at the average load of the last minute.
+- Power readings come from the board, with its accuracy. Do not use them for billing.
+
+To back up the history while the service is running:
+
+```sh
+sudo python3 -c "import sqlite3; sqlite3.connect('/var/lib/pipower5-monitor/pipower5-monitor.db').backup(sqlite3.connect('/root/pipower5-monitor-backup.db'))"
+```
+
+## Problems
+
+| Symptom | What to do |
+|---|---|
+| "No data from the UPS" | Read the log with `journalctl -u pipower5-monitor -n 20`, or `docker logs pipower5-monitor` |
+| `No such file or directory` in the log | I2C is off, or the bus is not number 1: check `ls /dev/i2c-*` |
+| `Permission denied` in the log (Docker) | `I2C_GID` in `.env` does not match `stat -c %g /dev/i2c-1` |
+| `Address already in use` | Another program uses the port: change `PM_PORT` |
+
+## Development
+
+```sh
+python3 -m unittest
+```
+
+No dependencies and no build step. Pushing a tag such as `v1.0.0` to GitHub publishes the Docker image to the repository's container registry.
+
+## License
+
+[MIT](LICENSE). The register map was worked out from SunFounder's open source [`pipower5`](https://github.com/sunfounder/pipower5) software; no code from it is included.

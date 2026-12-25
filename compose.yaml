@@ -1,0 +1,23 @@
+services:
+  pipower5-monitor:
+    build: .
+    image: pipower5-monitor
+    container_name: pipower5-monitor
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    devices:
+      - /dev/i2c-1
+    group_add:
+      # Group that owns /dev/i2c-1 on the host: stat -c %g /dev/i2c-1
+      - "${I2C_GID:?set it in .env, see the README}"
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  data:
