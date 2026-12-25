@@ -160,7 +160,7 @@ class Sampler:
             return
         percent = reading.battery_percent
         if reading.plugged_in:
-            self.notifier.power_back(max(0, seconds), percent)
+            self.notifier.power_back(start + seconds, max(0, seconds), percent)
             return
         if "lost" not in self._alerts:
             self._alerts.add("lost")

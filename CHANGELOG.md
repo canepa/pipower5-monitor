@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+
+- New setting `PM_ALERTS`: choose which phone alerts to receive.
+- The "power came back" alert also says at what time.
+- Alerts arrive sooner when the connection returns after a long outage.
+
 ## 1.2.0
 
 - Optional phone alerts through ntfy: power lost, power back, battery almost empty. Off unless `PM_NTFY_URL` is set.

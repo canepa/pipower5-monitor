@@ -12,6 +12,7 @@ log = logging.getLogger("pipower5-monitor")
 
 GIVE_UP = 86400  # seconds
 MAX_WAIT = 300
+EVENTS = {"lost": "alertLost", "back": "alertBack", "low": "alertLow"}
 STYLE = {  # ntfy priority and icon
     "alertLost": ("high", "electric_plug"),
     "alertBack": ("default", "white_check_mark"),
@@ -29,10 +30,14 @@ def load_texts(language):
 
 
 class Notifier:
-    def __init__(self, url, token="", language="en"):
+    def __init__(self, url, token="", language="en", events="lost,back,low"):
         self.url = url
         self.token = token
         self.texts = load_texts(language)
+        names = {name.strip() for name in events.split(",") if name.strip()}
+        if not names <= set(EVENTS):
+            raise ValueError("alerts must be a list of: " + ", ".join(EVENTS))
+        self.enabled = {EVENTS[name] for name in names}
         self.first_wait = 15
         self._pending = None
         self._changed = threading.Condition()
@@ -45,13 +50,15 @@ class Notifier:
     def power_lost(self, since, percent):
         self._queue("alertLost", time.strftime("%H:%M", time.localtime(since)), f"{percent}%")
 
-    def power_back(self, seconds, percent):
-        self._queue("alertBack", self.duration(seconds), f"{percent}%")
+    def power_back(self, end, seconds, percent):
+        self._queue("alertBack", time.strftime("%H:%M", time.localtime(end)), self.duration(seconds), f"{percent}%")
 
     def battery_low(self, percent, shutdown_percent):
         self._queue("alertLow", f"{percent}%", f"{shutdown_percent}%")
 
     def _queue(self, key, *values):
+        if key not in self.enabled:
+            return
         with self._changed:
             # Only the latest news matters if the network was down in the meantime.
             self._pending = (key, self.message(key, *values), time.monotonic())
@@ -114,4 +121,5 @@ class Notifier:
                     self._pending = None
                 else:
                     self._changed.wait(wait)
-                    wait = min(MAX_WAIT, wait * 2)
+                    # News while waiting: start again with short pauses.
+                    wait = min(MAX_WAIT, wait * 2) if self._pending is item else self.first_wait

@@ -27,6 +27,7 @@ install -m 644 systemd/pipower5-monitor.service /etc/systemd/system/
 #PM_BATTERY_WH=14.8
 #PM_RETENTION_DAYS=0
 #PM_NTFY_URL=https://ntfy.sh/a-long-name-that-is-hard-to-guess
+#PM_ALERTS=lost,back,low
 #PM_ALERT_LANGUAGE=en
 EOF
 chmod 600 /etc/default/pipower5-monitor  # the alert address is a secret

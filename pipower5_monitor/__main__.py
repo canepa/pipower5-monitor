@@ -39,6 +39,8 @@ def parse_args(argv=None):
                    help="ntfy topic address for phone alerts, empty = off [PM_NTFY_URL]")
     p.add_argument("--ntfy-token", default=env("PM_NTFY_TOKEN", ""),
                    help="ntfy access token, if the topic needs one [PM_NTFY_TOKEN]")
+    p.add_argument("--alerts", default=env("PM_ALERTS", "lost,back,low"),
+                   help="which alerts to send: lost, back, low, separated by commas [PM_ALERTS]")
     p.add_argument("--alert-language", default=env("PM_ALERT_LANGUAGE", "en"),
                    help="language of the alerts, such as it or de [PM_ALERT_LANGUAGE]")
     p.add_argument("--test-alert", action="store_true", help="send a test alert and exit")
@@ -64,7 +66,7 @@ def make_notifier(args):
     from .notify import Notifier  # loaded only when needed, to save memory
 
     try:
-        return Notifier(args.ntfy_url, args.ntfy_token, args.alert_language)
+        return Notifier(args.ntfy_url, args.ntfy_token, args.alert_language, args.alerts)
     except ValueError as err:
         sys.exit(f"alerts: {err}")
 

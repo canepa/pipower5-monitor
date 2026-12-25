@@ -79,6 +79,7 @@ Nativa: modifica `/etc/default/pipower5-monitor`, poi `sudo systemctl restart pi
 | `PM_BATTERY_WH` | `14.8` | Energia della batteria, per stimare l'autonomia |
 | `PM_NTFY_URL` | vuoto | Indirizzo dell'argomento ntfy per gli avvisi. Vuoto = disattivati |
 | `PM_NTFY_TOKEN` | vuoto | Token di accesso ntfy, solo se il tuo argomento lo richiede |
+| `PM_ALERTS` | `lost,back,low` | Quali avvisi inviare: corrente assente, corrente tornata, batteria quasi scarica |
 | `PM_ALERT_LANGUAGE` | `en` | Lingua degli avvisi, per esempio `it` |
 | `PM_I2C_BUS` | `1` | Numero del bus I2C |
 | `PM_DB` | impostato dall'installazione | File del database |
@@ -100,7 +101,7 @@ docker exec pipower5-monitor python3 -m pipower5_monitor --test-alert
 
 L'avviso arriva quando la corrente manca da 10 secondi, quando torna e quando alla batteria restano 10 punti prima dello spegnimento automatico. Le interruzioni più brevi vengono solo registrate. Il testo contiene l'ora o la durata e il livello della batteria, nient'altro.
 
-Durante un blackout l'avviso parte solo se il router e Internet funzionano ancora. Altrimenti il programma continua a riprovare e, quando la connessione torna, ricevi solo l'ultima notizia.
+Durante un blackout l'avviso parte solo se il router e Internet funzionano ancora. Altrimenti il programma continua a riprovare e, quando la connessione torna, ricevi solo l'ultima notizia. Se il router non ha un UPS, è l'avviso di corrente tornata, con l'ora e la durata del blackout; puoi impostare `PM_ALERTS=back,low`.
 
 ## Lingue
 

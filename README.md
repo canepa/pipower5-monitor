@@ -79,6 +79,7 @@ Native: edit `/etc/default/pipower5-monitor`, then `sudo systemctl restart pipow
 | `PM_BATTERY_WH` | `14.8` | Battery energy, used for the runtime estimate |
 | `PM_NTFY_URL` | empty | ntfy topic address for phone alerts. Empty = off |
 | `PM_NTFY_TOKEN` | empty | ntfy access token, only if your topic needs one |
+| `PM_ALERTS` | `lost,back,low` | Which alerts to send: power lost, power back, battery almost empty |
 | `PM_ALERT_LANGUAGE` | `en` | Language of the alerts: `en`, `it`, `de`, `fr`, `es`, `pt`, `nl`, `pl`, `ja`, `zh` |
 | `PM_I2C_BUS` | `1` | I2C bus number |
 | `PM_DB` | set by the installer | Database file |
@@ -100,7 +101,7 @@ docker exec pipower5-monitor python3 -m pipower5_monitor --test-alert
 
 You get an alert when the power has been out for 10 seconds, when it comes back, and when the battery is within 10 points of the automatic shutdown. Shorter interruptions are only logged. The text contains the time or duration and the battery level, nothing else.
 
-During an outage the alert can only leave if the router and the Internet connection still work. Otherwise the program keeps trying, and you get only the latest news once the connection is back.
+During an outage the alert can only leave if the router and the Internet connection still work. Otherwise the program keeps trying, and you get only the latest news once the connection is back. If your router has no UPS, that is the "power came back" alert, with the time and the length of the outage; you can set `PM_ALERTS=back,low`.
 
 ## Languages
 

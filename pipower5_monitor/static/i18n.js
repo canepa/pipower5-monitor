@@ -58,7 +58,7 @@ const TEXT = {
     "totalTime": "Total time",
     "longest": "Longest",
     "alertLost": "Power is out since {}. Battery at {}.",
-    "alertBack": "Power is back after {}. Battery at {}.",
+    "alertBack": "Power came back at {}, after {}. Battery at {}.",
     "alertLow": "Power is out and the battery is at {}. Automatic shutdown at {}.",
     "alertTest": "Test: alerts are working."
   },
@@ -120,7 +120,7 @@ const TEXT = {
     "totalTime": "Tempo totale",
     "longest": "Il più lungo",
     "alertLost": "Corrente assente dalle {}. Batteria al {}.",
-    "alertBack": "Corrente tornata dopo {}. Batteria al {}.",
+    "alertBack": "Corrente tornata alle {}, dopo {}. Batteria al {}.",
     "alertLow": "Corrente assente e batteria al {}. Spegnimento automatico al {}.",
     "alertTest": "Prova: gli avvisi funzionano."
   },
@@ -182,7 +182,7 @@ const TEXT = {
     "totalTime": "Gesamtdauer",
     "longest": "Längster",
     "alertLost": "Stromausfall seit {}. Akku bei {}.",
-    "alertBack": "Strom nach {} wieder da. Akku bei {}.",
+    "alertBack": "Strom um {} wieder da, nach {}. Akku bei {}.",
     "alertLow": "Stromausfall, Akku bei {}. Automatische Abschaltung bei {}.",
     "alertTest": "Test: Die Benachrichtigungen funktionieren."
   },
@@ -244,7 +244,7 @@ const TEXT = {
     "totalTime": "Durée totale",
     "longest": "La plus longue",
     "alertLost": "Coupure de courant depuis {}. Batterie à {}.",
-    "alertBack": "Courant rétabli après {}. Batterie à {}.",
+    "alertBack": "Courant rétabli à {}, après {}. Batterie à {}.",
     "alertLow": "Coupure de courant, batterie à {}. Arrêt automatique à {}.",
     "alertTest": "Test : les alertes fonctionnent."
   },
@@ -306,7 +306,7 @@ const TEXT = {
     "totalTime": "Tiempo total",
     "longest": "El más largo",
     "alertLost": "Corte de luz desde las {}. Batería al {}.",
-    "alertBack": "La luz ha vuelto después de {}. Batería al {}.",
+    "alertBack": "La luz volvió a las {}, después de {}. Batería al {}.",
     "alertLow": "Corte de luz y batería al {}. Apagado automático al {}.",
     "alertTest": "Prueba: los avisos funcionan."
   },
@@ -368,7 +368,7 @@ const TEXT = {
     "totalTime": "Tempo total",
     "longest": "A mais longa",
     "alertLost": "Sem energia desde {}. Bateria em {}.",
-    "alertBack": "A energia voltou após {}. Bateria em {}.",
+    "alertBack": "A energia voltou às {}, após {}. Bateria em {}.",
     "alertLow": "Sem energia e bateria em {}. Desligamento automático em {}.",
     "alertTest": "Teste: os alertas funcionam."
   },
@@ -430,7 +430,7 @@ const TEXT = {
     "totalTime": "Totale tijd",
     "longest": "Langste",
     "alertLost": "Stroom uitgevallen sinds {}. Accu op {}.",
-    "alertBack": "Stroom terug na {}. Accu op {}.",
+    "alertBack": "Stroom terug om {}, na {}. Accu op {}.",
     "alertLow": "Stroom uitgevallen en accu op {}. Automatische uitschakeling bij {}.",
     "alertTest": "Test: de meldingen werken."
   },
@@ -492,7 +492,7 @@ const TEXT = {
     "totalTime": "Łączny czas",
     "longest": "Najdłuższa",
     "alertLost": "Brak zasilania od {}. Bateria: {}.",
-    "alertBack": "Zasilanie wróciło po {}. Bateria: {}.",
+    "alertBack": "Zasilanie wróciło o {}, po {}. Bateria: {}.",
     "alertLow": "Brak zasilania, bateria: {}. Automatyczne wyłączenie przy {}.",
     "alertTest": "Test: powiadomienia działają."
   },
@@ -554,7 +554,7 @@ const TEXT = {
     "totalTime": "合計時間",
     "longest": "最長",
     "alertLost": "{}から停電しています。バッテリー残量 {}。",
-    "alertBack": "{}後に電力が復旧しました。バッテリー残量 {}。",
+    "alertBack": "{}に電力が復旧しました（停電時間 {}）。バッテリー残量 {}。",
     "alertLow": "停電中、バッテリー残量 {}。{}で自動シャットダウンします。",
     "alertTest": "テスト: 通知は正常に動作しています。"
   },
@@ -616,7 +616,7 @@ const TEXT = {
     "totalTime": "总时长",
     "longest": "最长",
     "alertLost": "自 {} 起停电。电池电量 {}。",
-    "alertBack": "停电 {} 后已恢复供电。电池电量 {}。",
+    "alertBack": "{} 恢复供电，停电 {}。电池电量 {}。",
     "alertLow": "停电中，电池电量 {}。降至 {} 时自动关机。",
     "alertTest": "测试：通知功能正常。"
   }

@@ -243,7 +243,7 @@ class AlertTest(Base):
         self.device.plugged = True
         self.run_ticks(T0 + 180, 60)
         self.assertEqual(self.sent, [
-            ("power_lost", T0 + 60, 90), ("battery_low", 34, 25), ("power_back", 120, 34)])
+            ("power_lost", T0 + 60, 90), ("battery_low", 34, 25), ("power_back", T0 + 180, 120, 34)])
 
     def test_short_outage_is_silent(self):
         self.run_ticks(T0, 60)
@@ -261,7 +261,7 @@ class AlertTest(Base):
         self.run_ticks(T0 + 60, 30, second)
         self.device.plugged = True
         second.tick(T0 + 100)
-        self.assertEqual(self.sent, [("power_back", 100, 90)])
+        self.assertEqual(self.sent, [("power_back", T0 + 100, 100, 90)])
 
 
 class NotifierTest(unittest.TestCase):
@@ -286,12 +286,23 @@ class NotifierTest(unittest.TestCase):
             notifier = Notifier(f"http://127.0.0.1:{server.server_port}/topic", "secret", "it")
             notifier.first_wait = 0.05
             notifier.power_lost(T0, 97)
-            notifier.power_back(3900, 80)
+            notifier.power_back(T0, 3900, 80)
             notifier.start()
             self.assertTrue(done.wait(5))
             server.shutdown()
-        expected = ("/topic", "Bearer secret", "default", "Corrente tornata dopo 1 h 5 min. Batteria al 80%.")
+        clock = time.strftime("%H:%M", time.localtime(T0))
+        expected = ("/topic", "Bearer secret", "default", 
+                    f"Corrente tornata alle {clock}, dopo 1 h 5 min. Batteria al 80%.")
         self.assertEqual(received, [expected] * 2)
+
+    def test_only_the_chosen_alerts(self):
+        notifier = Notifier("http://127.0.0.1/x", events="back, low")
+        notifier.power_lost(T0, 97)
+        self.assertIsNone(notifier._pending)
+        notifier.power_back(T0, 60, 90)
+        self.assertEqual(notifier._pending[0], "alertBack")
+        with self.assertRaises(ValueError):
+            Notifier("http://127.0.0.1/x", events="back,lots")
 
     def test_unknown_language(self):
         with self.assertRaises(ValueError):
