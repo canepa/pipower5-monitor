@@ -180,7 +180,7 @@ sudo python3 -c "import sqlite3; sqlite3.connect('/var/lib/pipower5-monitor/pipo
 python3 -m unittest
 ```
 
-No dependencies and no build step. Pushing a tag such as `v1.0.0` to GitHub publishes the Docker image to the repository's container registry.
+No dependencies and no build step. Pushing a tag such as `v1.0.0` to GitHub publishes the Docker image to the repository's container registry and creates the GitHub Release, with the notes from `CHANGELOG.md`.
 
 ## License
 

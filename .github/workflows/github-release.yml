@@ -1,0 +1,32 @@
+# Creates the GitHub Release of the current version, with its notes from CHANGELOG.md.
+# Does nothing while the version has no tag yet, or if the Release already exists.
+name: GitHub Release
+on:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    paths: [.github/workflows/github-release.yml]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' pipower5_monitor/__init__.py)
+          tag="v$version"
+          git rev-parse -q --verify "refs/tags/$tag" || { echo "no tag $tag yet"; exit 0; }
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag already released"; exit 0; fi
+          awk -v v="## $version" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "no notes for $version in CHANGELOG.md"; exit 1; }
+          {
+            echo '**To update:** `git pull && sudo ./install.sh`, or `docker compose pull && docker compose up -d`. The history is kept.'
+            echo
+            echo "[All changes](https://github.com/$GITHUB_REPOSITORY/blob/main/CHANGELOG.md)"
+          } >> notes.md
+          gh release create "$tag" --verify-tag --latest --title "$version" --notes-file notes.md
