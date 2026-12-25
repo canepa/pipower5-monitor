@@ -29,8 +29,15 @@ const num = (v, digits = 1) => v == null ? "–" :
 const energy = wh => wh == null ? "–" : wh >= 1000 ? num(wh / 1000, 2) + " kWh" : num(wh, wh < 10 ? 2 : 0) + " Wh";
 const date = (ts, options) => new Date(ts * 1000).toLocaleString(LOCALE, options);
 const fullDate = ts => date(ts, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const preciseDate = ts => date(ts,
+  { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const monthName = text => {
+  const [year, month] = text.split("-");
+  return new Date(year, month - 1, 1).toLocaleDateString(LOCALE, { month: "long", year: "numeric" });
+};
 function duration(sec) {
-  if (sec < 60) return `${Math.round(sec)} ${T.s}`;
+  if (sec < 9.95) return `${num(sec)} ${T.s}`;
+  if (sec < 59.5) return `${Math.round(sec)} ${T.s}`;
   const min = Math.round(sec / 60);
   return min < 60 ? `${min} ${T.m}` : `${Math.floor(min / 60)} ${T.h} ${min % 60} ${T.m}`;
 }
@@ -139,11 +146,23 @@ function showHistory() {
   set("outages", s.outages);
   set("outages-note", s.outages ? fill(T.total, duration(s.outage_seconds)) : T.none);
 
+  set("dips", s.dips);
+  set("dips-note", s.dips ? fill(T.lowest, `${num(s.dip_lowest_v, 2)} V`) : "");
+  $("no-dips").hidden = data.dips.length > 0;
+  $("dip-table").hidden = !data.dips.length;
+  table($("dip-table"), [T.start, T.duration, T.lowestV, T.normalV], data.dips.map(d => [
+    preciseDate(d.start), duration(d.end - d.start), `${num(d.lowest_v, 2)} V`, `${num(d.normal_v, 2)} V`,
+  ]));
+  table($("month-table"), [T.month, T.outages, T.short, T.totalTime, T.longest, T.dips], data.months.map(m => [
+    monthName(m.month), m.outages, m.short,
+    m.outages ? duration(m.outage_seconds) : "–", m.outages ? duration(m.longest_seconds) : "–", m.dips,
+  ]));
+
   document.querySelectorAll(".outage-key").forEach(e => { e.hidden = !data.outages.length; });
   $("no-outages").hidden = data.outages.length > 0;
   $("outage-table").hidden = !data.outages.length;
   table($("outage-table"), [T.start, T.duration, T.battery, T.energyUse], data.outages.map(o => [
-    fullDate(o.start),
+    preciseDate(o.start),
     o.end == null ? T.ongoing : o.approximate ? fill(T.approx, duration(o.end - o.start)) : duration(o.end - o.start),
     `${o.battery_start}% → ${o.battery_end}%`,
     energy(o.output_wh),

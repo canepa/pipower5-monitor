@@ -46,7 +46,17 @@ const TEXT = {
     "m": "min",
     "s": "s",
     "language": "Language",
-    "automatic": "Automatic"
+    "automatic": "Automatic",
+    "dips": "Supply dips",
+    "noDips": "No dips in this period.",
+    "dipsAbout": "Short drops in the voltage from the power adapter. The mains voltage itself is not measured.",
+    "lowest": "lowest {}",
+    "lowestV": "Lowest",
+    "normalV": "Normal",
+    "monthly": "By month",
+    "short": "Under 10 s",
+    "totalTime": "Total time",
+    "longest": "Longest"
   },
   "it": {
     "lang": "Italiano",
@@ -94,7 +104,17 @@ const TEXT = {
     "m": "min",
     "s": "s",
     "language": "Lingua",
-    "automatic": "Automatica"
+    "automatic": "Automatica",
+    "dips": "Cali dell'alimentatore",
+    "noDips": "Nessun calo in questo periodo.",
+    "dipsAbout": "Brevi abbassamenti della tensione fornita dall'alimentatore. La tensione di rete non viene misurata.",
+    "lowest": "minimo {}",
+    "lowestV": "Minima",
+    "normalV": "Normale",
+    "monthly": "Riepilogo mensile",
+    "short": "Sotto 10 s",
+    "totalTime": "Tempo totale",
+    "longest": "Il più lungo"
   },
   "de": {
     "lang": "Deutsch",
@@ -142,7 +162,17 @@ const TEXT = {
     "m": "Min.",
     "s": "Sek.",
     "language": "Sprache",
-    "automatic": "Automatisch"
+    "automatic": "Automatisch",
+    "dips": "Netzteil-Einbrüche",
+    "noDips": "Keine Einbrüche in diesem Zeitraum.",
+    "dipsAbout": "Kurze Spannungseinbrüche am Netzteil. Die Netzspannung selbst wird nicht gemessen.",
+    "lowest": "Minimum {}",
+    "lowestV": "Minimum",
+    "normalV": "Normal",
+    "monthly": "Nach Monat",
+    "short": "Unter 10 s",
+    "totalTime": "Gesamtdauer",
+    "longest": "Längster"
   },
   "fr": {
     "lang": "Français",
@@ -190,7 +220,17 @@ const TEXT = {
     "m": "min",
     "s": "s",
     "language": "Langue",
-    "automatic": "Automatique"
+    "automatic": "Automatique",
+    "dips": "Baisses de l'alimentation",
+    "noDips": "Aucune baisse sur cette période.",
+    "dipsAbout": "Brèves baisses de la tension fournie par l'adaptateur. La tension du secteur n'est pas mesurée.",
+    "lowest": "minimum {}",
+    "lowestV": "Minimum",
+    "normalV": "Normale",
+    "monthly": "Par mois",
+    "short": "Moins de 10 s",
+    "totalTime": "Durée totale",
+    "longest": "La plus longue"
   },
   "es": {
     "lang": "Español",
@@ -238,7 +278,17 @@ const TEXT = {
     "m": "min",
     "s": "s",
     "language": "Idioma",
-    "automatic": "Automático"
+    "automatic": "Automático",
+    "dips": "Caídas del adaptador",
+    "noDips": "Ninguna caída en este período.",
+    "dipsAbout": "Bajadas breves de la tensión que da el adaptador. La tensión de la red no se mide.",
+    "lowest": "mínimo {}",
+    "lowestV": "Mínima",
+    "normalV": "Normal",
+    "monthly": "Por mes",
+    "short": "Menos de 10 s",
+    "totalTime": "Tiempo total",
+    "longest": "El más largo"
   },
   "pt": {
     "lang": "Português",
@@ -286,7 +336,17 @@ const TEXT = {
     "m": "min",
     "s": "s",
     "language": "Idioma",
-    "automatic": "Automático"
+    "automatic": "Automático",
+    "dips": "Oscilações da fonte",
+    "noDips": "Nenhuma oscilação neste período.",
+    "dipsAbout": "Quedas breves da tensão fornecida pela fonte. A tensão da rede elétrica não é medida.",
+    "lowest": "mínimo {}",
+    "lowestV": "Mínima",
+    "normalV": "Normal",
+    "monthly": "Por mês",
+    "short": "Menos de 10 s",
+    "totalTime": "Tempo total",
+    "longest": "A mais longa"
   },
   "nl": {
     "lang": "Nederlands",
@@ -334,7 +394,17 @@ const TEXT = {
     "m": "min",
     "s": "s",
     "language": "Taal",
-    "automatic": "Automatisch"
+    "automatic": "Automatisch",
+    "dips": "Dips van de adapter",
+    "noDips": "Geen dips in deze periode.",
+    "dipsAbout": "Korte dalingen van de spanning uit de adapter. De netspanning zelf wordt niet gemeten.",
+    "lowest": "laagste {}",
+    "lowestV": "Laagste",
+    "normalV": "Normaal",
+    "monthly": "Per maand",
+    "short": "Korter dan 10 s",
+    "totalTime": "Totale tijd",
+    "longest": "Langste"
   },
   "pl": {
     "lang": "Polski",
@@ -382,7 +452,17 @@ const TEXT = {
     "m": "min",
     "s": "s",
     "language": "Język",
-    "automatic": "Automatycznie"
+    "automatic": "Automatycznie",
+    "dips": "Spadki napięcia zasilacza",
+    "noDips": "Brak spadków w tym okresie.",
+    "dipsAbout": "Krótkie spadki napięcia z zasilacza. Samo napięcie sieci nie jest mierzone.",
+    "lowest": "minimum {}",
+    "lowestV": "Najniższe",
+    "normalV": "Normalne",
+    "monthly": "Według miesięcy",
+    "short": "Poniżej 10 s",
+    "totalTime": "Łączny czas",
+    "longest": "Najdłuższa"
   },
   "ja": {
     "lang": "日本語",
@@ -430,7 +510,17 @@ const TEXT = {
     "m": "分",
     "s": "秒",
     "language": "言語",
-    "automatic": "自動"
+    "automatic": "自動",
+    "dips": "アダプターの電圧低下",
+    "noDips": "この期間に電圧低下はありません。",
+    "dipsAbout": "電源アダプターからの電圧の短い低下です。商用電源の電圧は測定していません。",
+    "lowest": "最低 {}",
+    "lowestV": "最低",
+    "normalV": "通常",
+    "monthly": "月別",
+    "short": "10秒未満",
+    "totalTime": "合計時間",
+    "longest": "最長"
   },
   "zh": {
     "lang": "简体中文",
@@ -478,6 +568,16 @@ const TEXT = {
     "m": "分钟",
     "s": "秒",
     "language": "语言",
-    "automatic": "自动"
+    "automatic": "自动",
+    "dips": "适配器电压跌落",
+    "noDips": "此期间没有电压跌落。",
+    "dipsAbout": "电源适配器输出电压的短暂下降。不测量市电电压本身。",
+    "lowest": "最低 {}",
+    "lowestV": "最低",
+    "normalV": "正常",
+    "monthly": "按月统计",
+    "short": "10 秒以下",
+    "totalTime": "总时长",
+    "longest": "最长"
   }
 };

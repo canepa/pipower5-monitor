@@ -1,4 +1,4 @@
-"""History in a single SQLite file: one row per minute, plus the outages."""
+"""History in a single SQLite file: one row per minute, plus outages and supply dips."""
 
 import os
 import sqlite3
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS minutes (
 );
 CREATE TABLE IF NOT EXISTS outages (
     id            INTEGER PRIMARY KEY,
-    start         INTEGER NOT NULL,
+    start         INTEGER NOT NULL,   -- unix time, with decimals since version 1.1
     end           INTEGER,            -- NULL while the outage is in progress
     battery_start INTEGER NOT NULL,
     battery_end   INTEGER NOT NULL,
@@ -27,12 +27,22 @@ CREATE TABLE IF NOT EXISTS outages (
     approximate   INTEGER NOT NULL DEFAULT 0  -- the monitor was off when power returned
 );
 CREATE INDEX IF NOT EXISTS outages_start ON outages (start);
-PRAGMA user_version = 1;
+CREATE TABLE IF NOT EXISTS dips (
+    id       INTEGER PRIMARY KEY,
+    start    REAL NOT NULL,
+    end      REAL NOT NULL,
+    lowest_v REAL NOT NULL,
+    normal_v REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS dips_start ON dips (start);
+PRAGMA user_version = 2;
 """
 
 RANGES = {"day": 86400, "week": 7 * 86400, "month": 30 * 86400, "year": 365 * 86400}
 BUCKETS = (60, 300, 900, 1800, 3600, 7200, 14400, 43200, 86400)
 MAX_POINTS = 400
+MAX_DIPS = 100  # listed one by one; the totals always count them all
+SHORT_OUTAGE = 10  # seconds
 
 
 class Store:
@@ -77,14 +87,21 @@ class Store:
         with self.db:
             return self.db.execute(
                 "INSERT INTO outages (start, battery_start, battery_end) VALUES (?,?,?)",
-                (int(ts), battery, battery),
+                (round(ts, 1), battery, battery),
             ).lastrowid
 
     def update_outage(self, outage_id, battery, output_wh, end=None, approximate=False):
         with self.db:
             self.db.execute(
                 "UPDATE outages SET battery_end=?, output_wh=?, end=?, approximate=? WHERE id=?",
-                (battery, output_wh, None if end is None else int(end), int(approximate), outage_id),
+                (battery, output_wh, None if end is None else round(end, 1), int(approximate), outage_id),
+            )
+
+    def add_dip(self, start, end, lowest_v, normal_v):
+        with self.db:
+            self.db.execute(
+                "INSERT INTO dips (start, end, lowest_v, normal_v) VALUES (?,?,?,?)",
+                (round(start, 1), round(end, 1), round(lowest_v, 3), round(normal_v, 3)),
             )
 
     def prune(self, days, now=None):
@@ -93,6 +110,7 @@ class Store:
             with self.db:
                 self.db.execute("DELETE FROM minutes WHERE ts < ?", (limit,))
                 self.db.execute("DELETE FROM outages WHERE end < ?", (limit,))
+                self.db.execute("DELETE FROM dips WHERE end < ?", (limit,))
 
     # --- reading (one short-lived connection per call, safe from any thread) ---
 
@@ -101,6 +119,37 @@ class Store:
         db.execute("PRAGMA query_only = 1")
         db.row_factory = sqlite3.Row
         return closing(db)
+
+    @staticmethod
+    def _months(db, now):
+        """Outages and dips per calendar month (local time), last 12 months, newest first."""
+        first = db.execute(
+            "SELECT min(t) FROM (SELECT min(ts) t FROM minutes UNION ALL SELECT min(start) FROM outages)"
+        ).fetchone()[0]
+        if first is None:
+            return []
+        year, month = time.localtime(now)[:2]
+        months = {}
+        for _ in range(12):
+            months[f"{year}-{month:02d}"] = {
+                "outages": 0, "short": 0, "outage_seconds": 0, "longest_seconds": 0, "dips": 0}
+            start = time.mktime((year, month, 1, 0, 0, 0, 0, 0, -1))
+            if start <= first:
+                break
+            year, month = (year, month - 1) if month > 1 else (year - 1, 12)
+
+        def key(ts):
+            return time.strftime("%Y-%m", time.localtime(ts))
+
+        for row in db.execute("SELECT start, end FROM outages WHERE start >= ? AND start <= ?", (start, now)):
+            entry, seconds = months[key(row["start"])], (row["end"] or now) - row["start"]
+            entry["outages"] += 1
+            entry["short"] += seconds < SHORT_OUTAGE and row["end"] is not None
+            entry["outage_seconds"] = round(entry["outage_seconds"] + seconds, 1)
+            entry["longest_seconds"] = max(entry["longest_seconds"], round(seconds, 1))
+        for row in db.execute("SELECT start FROM dips WHERE start >= ? AND start <= ?", (start, now)):
+            months[key(row["start"])]["dips"] += 1
+        return [{"month": name, **entry} for name, entry in months.items()]
 
     def history(self, range_name, now=None):
         now = int(time.time() if now is None else now)
@@ -131,6 +180,18 @@ class Store:
                     (now, start, now),
                 )
             ]
+            dip_total = db.execute(
+                "SELECT count(*), min(lowest_v) FROM dips WHERE end >= ? AND start <= ?", (start, now)
+            ).fetchone()
+            dips = [
+                dict(row)
+                for row in db.execute(
+                    """SELECT start, end, lowest_v, normal_v FROM dips
+                    WHERE end >= ? AND start <= ? ORDER BY start DESC LIMIT ?""",
+                    (start, now, MAX_DIPS),
+                )
+            ]
+            months = self._months(db, now)
 
         def r(value, digits=2):
             return None if value is None else round(value, digits)
@@ -151,9 +212,13 @@ class Store:
                 "output_avg_w": r(total[2]),
                 "output_max_w": r(total[3]),
                 "outages": len(outages),
-                "outage_seconds": sum(
+                "outage_seconds": round(sum(
                     min(o["end"] or now, now) - max(o["start"], start) for o in outages
-                ),
+                ), 1),
+                "dips": dip_total[0],
+                "dip_lowest_v": r(dip_total[1]),
             },
             "outages": outages,
+            "dips": dips,
+            "months": months,
         }

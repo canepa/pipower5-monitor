@@ -8,7 +8,9 @@ Cruscotto web leggero e in **sola lettura**, con storico, per l'UPS [SunFounder 
 
 - **Stato attuale**: batteria, alimentazione, potenza in ingresso e in uscita, autonomia stimata
 - **Storico**: grafici di potenza e batteria per giorno, settimana, mese e anno, energia consumata
-- **Registro dei blackout**: inizio, durata, batteria ed energia usate, anche se il Raspberry si riavvia nel mezzo
+- **Registro dei blackout**: inizio, durata, batteria ed energia usate, anche se il Raspberry si riavvia nel mezzo. Rileva anche le interruzioni di una frazione di secondo
+- **Cali dell'alimentatore**: quando la tensione che fornisce si abbassa senza mancare del tutto
+- **Riepilogo mensile**: blackout, tempo totale, il più lungo e cali dell'alimentatore
 - **Leggero**: circa 15 MB di RAM, un piccolo file SQLite, nessun pacchetto Python da installare
 - **Sicuro da lasciare acceso**: non può cambiare impostazioni né spegnere nulla, e gira senza root
 - Funziona da telefono, segue il tema chiaro o scuro, in 10 lingue
@@ -69,7 +71,9 @@ Nativa: modifica `/etc/default/pipower5-monitor`, poi `sudo systemctl restart pi
 |---|---|---|
 | `PM_PORT` | `8765` | Porta |
 | `PM_HOST` | `0.0.0.0` | Indirizzo di ascolto. `127.0.0.1` = solo questo computer |
-| `PM_INTERVAL` | `5` | Secondi tra due letture (1-60) |
+| `PM_INTERVAL` | `5` | Secondi tra due letture complete (1-60) |
+| `PM_WATCH_INTERVAL` | `0.1` | Secondi tra i controlli rapidi che rilevano gli eventi brevi. `0` = disattivati |
+| `PM_DIP_PERCENT` | `5` | Abbassamento percentuale della tensione in ingresso registrato come calo (1-50) |
 | `PM_RETENTION_DAYS` | `0` | Cancella lo storico più vecchio di questi giorni. `0` = conserva tutto |
 | `PM_BATTERY_WH` | `14.8` | Energia della batteria, per stimare l'autonomia |
 | `PM_I2C_BUS` | `1` | Numero del bus I2C |
@@ -84,6 +88,10 @@ La pagina segue la lingua del browser: italiano, inglese, tedesco, francese, spa
 Correzioni e nuove lingue sono benvenute: sono tutte in [`i18n.js`](pipower5_monitor/static/i18n.js).
 
 Per il widget di Homepage, l'API, il funzionamento interno e la soluzione dei problemi vedi il [README in inglese](README.md#homepage-widget).
+
+## Che cosa può rilevare
+
+La scheda sta dopo l'alimentatore e vede solo ciò che lo attraversa. Le interruzioni di rete brevissime, assorbite dall'alimentatore, non compaiono; tensione, frequenza e disturbi della rete non vengono misurati. Le interruzioni sotto 0,2 secondi circa possono sfuggire. Cali frequenti fanno pensare a un alimentatore o a un cavo inadeguato.
 
 ## Sicurezza
 

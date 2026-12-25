@@ -8,7 +8,9 @@ A lightweight, **read-only** web dashboard with history for the [SunFounder PiPo
 
 - **Live state**: battery, power source, input and output power, estimated runtime
 - **History**: power and battery charts by day, week, month and year, energy used
-- **Outage log**: start, duration, battery and energy used, even if the Pi restarts in the middle of one
+- **Outage log**: start, duration, battery and energy used, even if the Pi restarts in the middle of one. Interruptions of a fraction of a second are caught too
+- **Supply dips**: when the voltage from the power adapter sags without failing
+- **Monthly summary**: outages, total time, longest one and supply dips
 - **Light**: about 15 MB of RAM, one small SQLite file, no Python packages to install
 - **Safe to leave on**: it cannot change settings or shut anything down, and it runs without root
 - Works on phones, follows the light or dark theme, in 10 languages
@@ -69,7 +71,9 @@ Native: edit `/etc/default/pipower5-monitor`, then `sudo systemctl restart pipow
 |---|---|---|
 | `PM_PORT` | `8765` | Port |
 | `PM_HOST` | `0.0.0.0` | Listen address. `127.0.0.1` = this computer only |
-| `PM_INTERVAL` | `5` | Seconds between readings (1-60) |
+| `PM_INTERVAL` | `5` | Seconds between full readings (1-60) |
+| `PM_WATCH_INTERVAL` | `0.1` | Seconds between the quick checks that catch short events. `0` = off |
+| `PM_DIP_PERCENT` | `5` | Drop in the input voltage that is logged as a supply dip (1-50) |
 | `PM_RETENTION_DAYS` | `0` | Delete history older than this. `0` = keep everything |
 | `PM_BATTERY_WH` | `14.8` | Battery energy, used for the runtime estimate |
 | `PM_I2C_BUS` | `1` | I2C bus number |
@@ -110,7 +114,7 @@ Corrections and new languages are welcome: they are all in [`i18n.js`](pipower5_
 | Path | Returns |
 |---|---|
 | `/api/status` | The latest reading. 503 if the UPS has not been readable for a while |
-| `/api/history?range=day` | Points, totals and outages. `range`: `day`, `week`, `month`, `year` |
+| `/api/history?range=day` | Points, totals, outages, the latest 100 supply dips, and the last 12 months. `range`: `day`, `week`, `month`, `year` |
 | `/healthz` | 200 while the UPS is being read, otherwise 503 |
 
 Units are V, A, W and Wh; times are Unix timestamps. `source` is `ac` or `battery`. `battery_current` is negative while discharging.
@@ -121,11 +125,13 @@ The page has no login. Anyone who can reach the port can see the UPS data, but c
 
 ## How it works
 
-Every 5 seconds the program reads one 25-byte block of registers from the board (I2C address `0x5C`). Readings are averaged and saved once a minute, which keeps SSD and SD card writes low. A change in the power state is confirmed by a second reading before it is logged, and the start and end of an outage are saved immediately.
+Every 5 seconds the program reads one 25-byte block of registers from the board (I2C address `0x5C`). In between it takes a quick look 10 times a second, about as often as the board refreshes its values, which costs well under 1% of one CPU core on a Pi 5. Readings are averaged and saved once a minute, which keeps SSD and SD card writes low. A change in the power state is confirmed by a second reading before it is logged, and the start and end of an outage are saved immediately.
 
 Good to know:
 
-- An outage shorter than the reading interval can be missed.
+- The board sits after the power adapter, so it sees what gets through it. Very short mains interruptions that the adapter absorbs do not show up, and mains voltage, frequency and noise are not measured.
+- Interruptions shorter than about 0.2 seconds can be missed, and durations are accurate to about 0.2 seconds.
+- A supply dip is a drop of at least 5% from the recent average input voltage. If it lasts more than a minute, the lower voltage is taken as the new normal. A dip often points to a weak adapter or cable.
 - If the Pi was off when the power came back, the end of the outage is the time it restarted, marked "approx.".
 - The battery percentage is the board's own figure. It dips under load and recovers as soon as the power is back, so after a short outage the drop looks larger than the energy really used.
 - The runtime is a rough estimate: nominal battery energy down to the shutdown threshold, minus 15% for losses, at the average load of the last minute.

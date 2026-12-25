@@ -13,14 +13,23 @@ log = logging.getLogger("pipower5-monitor")
 # losses, cell ageing). Only used for the runtime estimate.
 RUNTIME_EFFICIENCY = 0.85
 
+# Supply dips: the input voltage is compared with its own recent average.
+DIP_RECOVERED = 1  # seconds back to normal before a dip counts as finished
+DIP_MAX = 60  # after this long, the lower voltage is accepted as the new normal
+DIP_SETTLE = 3  # ignore the ramp when the power comes back
+DIP_AVERAGE = 600  # seconds, how slowly the normal voltage follows the readings
+
 
 class Sampler:
-    def __init__(self, device, store, interval=5, battery_wh=14.8, retention_days=0):
+    def __init__(self, device, store, interval=5, battery_wh=14.8, retention_days=0,
+                 watch_interval=0.1, dip_percent=5):
         self.device = device
         self.store = store
         self.interval = interval
         self.battery_wh = battery_wh
         self.retention_days = retention_days
+        self.watch_interval = watch_interval
+        self.dip_percent = dip_percent
         self.stop = threading.Event()
         self._lock = threading.Lock()
         self._status = None
@@ -33,6 +42,10 @@ class Sampler:
         self._failing = False
         self._first = True
         self._outage = store.open_outage()
+        self._normal_v = None
+        self._last_v = None  # previous (time, input voltage), None when unknown
+        self._unplugged_at = None
+        self._dip = None
 
     # --- live state, read by the web server ---
 
@@ -45,22 +58,30 @@ class Sampler:
 
     # --- sampling ---
 
-    def _read(self):
+    def watch(self, now=None):
+        """A quick look between two full readings, to catch short events."""
+        now = time.time() if now is None else now
         reading = self.device.read()
+        if self._first or reading.plugged_in == (self._outage is not None):
+            self.tick(now, reading)
+        else:
+            self._track_dip(now, reading)
+
+    def _confirm(self, reading):
         on_battery = self._outage is not None
         if reading.plugged_in == on_battery or self._first:
             # The power state changed: confirm, so a glitch is not logged as an outage.
             if not self.device.demo:
-                time.sleep(0.2)
+                time.sleep(0.05)
             again = self.device.read()
             if again.plugged_in != reading.plugged_in:
                 raise DeviceError("inconsistent power state, ignoring this reading")
             reading = again
         return reading
 
-    def tick(self, now=None):
+    def tick(self, now=None, reading=None):
         now = time.time() if now is None else now
-        reading = self._read()
+        reading = self._confirm(reading or self.device.read())
         elapsed = 0 if self._last_ts is None else now - self._last_ts
         if not 0 <= elapsed <= 4 * self.interval:  # gap, or the clock was changed
             elapsed = 0
@@ -77,6 +98,7 @@ class Sampler:
         self._minute = minute
         self._rows.append((reading, input_wh, output_wh))
         self._track_outage(now, reading, output_wh)
+        self._track_dip(now, reading)
         self._first = False
 
         self._recent.append(reading.output_power)
@@ -125,6 +147,53 @@ class Sampler:
         elif len(self._rows) == 1:  # once a minute
             self.store.update_outage(outage_id, reading.battery_percent, used)
 
+    def _track_dip(self, now, reading):
+        """Log when the power supply sags without failing. Needs two low readings in a row."""
+        if not reading.plugged_in:
+            # The voltage also falls at the start of an outage: that is not a separate dip.
+            if self._dip and now - self._dip["start"] > DIP_SETTLE:
+                self._end_dip(now)
+            self._dip = self._last_v = None
+            self._unplugged_at = now
+            return
+        if self._unplugged_at is not None and 0 <= now - self._unplugged_at < DIP_SETTLE:
+            return
+        self._unplugged_at = None
+        volts, last = reading.input_voltage, self._last_v
+        self._last_v = (now, volts)
+        if self._normal_v is None:
+            self._normal_v = volts
+        if last is None:
+            return
+        low = self._normal_v * (1 - self.dip_percent / 100)
+        dip = self._dip
+        if dip is None:
+            if max(volts, last[1]) < low:
+                self._dip = {"start": last[0], "lowest": min(volts, last[1]), "end": None}
+            elif min(volts, last[1]) > self._normal_v * 1.05:  # the supply switched to a higher voltage
+                self._normal_v = min(volts, last[1])
+            elif volts >= low:
+                weight = min(1, max(0, now - last[0]) / DIP_AVERAGE)
+                self._normal_v += (volts - self._normal_v) * weight
+            return
+        dip["lowest"] = min(dip["lowest"], volts)
+        if volts >= (low + self._normal_v) / 2:
+            dip["end"] = dip["end"] or now
+            if not 0 <= now - dip["end"] < DIP_RECOVERED:
+                self._end_dip(dip["end"])
+        else:
+            dip["end"] = None
+            if not 0 <= now - dip["start"] < DIP_MAX:
+                self._end_dip(now)
+                self._normal_v = volts
+
+    def _end_dip(self, end):
+        dip, self._dip = self._dip, None
+        if end > dip["start"]:  # otherwise the clock was changed
+            self.store.add_dip(dip["start"], end, dip["lowest"], self._normal_v)
+            log.warning("supply dip: %.2f V instead of %.2f V for %.1f s",
+                        dip["lowest"], self._normal_v, end - dip["start"])
+
     def _each_minute(self, now):
         try:
             self._shutdown_percent = self.device.read_shutdown_percent()
@@ -153,10 +222,16 @@ class Sampler:
         self._rows = []
 
     def run(self):
+        next_tick = 0
         while not self.stop.is_set():
             started = time.monotonic()
+            pause = min(self.watch_interval or self.interval, self.interval)
             try:
-                self.tick()
+                if started >= next_tick:
+                    next_tick = started + self.interval - pause / 2
+                    self.tick()
+                else:
+                    self.watch()
                 if self._failing:
                     log.info("UPS is readable again")
                 self._failing = False
@@ -164,7 +239,9 @@ class Sampler:
                 if not self._failing:
                     log.error("cannot read the UPS: %s", err)
                 self._failing = True
+                pause = min(1, self.interval)
             except Exception:  # e.g. disk full: keep serving live data
                 log.exception("sampling failed")
-            self.stop.wait(max(0.1, self.interval - (time.monotonic() - started)))
+                pause = self.interval
+            self.stop.wait(max(0.02, pause - (time.monotonic() - started)))
         self.flush()

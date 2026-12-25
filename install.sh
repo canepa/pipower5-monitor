@@ -22,6 +22,8 @@ install -m 644 systemd/pipower5-monitor.service /etc/systemd/system/
 #PM_HOST=0.0.0.0
 #PM_I2C_BUS=1
 #PM_INTERVAL=5
+#PM_WATCH_INTERVAL=0.1
+#PM_DIP_PERCENT=5
 #PM_BATTERY_WH=14.8
 #PM_RETENTION_DAYS=0
 EOF

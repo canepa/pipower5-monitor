@@ -26,6 +26,10 @@ def parse_args(argv=None):
     p.add_argument("--bus", type=int, default=env("PM_I2C_BUS", "1"), help="I2C bus [PM_I2C_BUS]")
     p.add_argument("--interval", type=float, default=env("PM_INTERVAL", "5"),
                    help="seconds between readings [PM_INTERVAL]")
+    p.add_argument("--watch-interval", type=float, default=env("PM_WATCH_INTERVAL", "0.1"),
+                   help="seconds between quick checks for short events, 0 = off [PM_WATCH_INTERVAL]")
+    p.add_argument("--dip-percent", type=float, default=env("PM_DIP_PERCENT", "5"),
+                   help="input voltage drop logged as a supply dip [PM_DIP_PERCENT]")
     p.add_argument("--battery-wh", type=float, default=env("PM_BATTERY_WH", "14.8"),
                    help="battery energy, for the runtime estimate [PM_BATTERY_WH]")
     p.add_argument("--retention-days", type=int, default=env("PM_RETENTION_DAYS", "0"),
@@ -35,6 +39,10 @@ def parse_args(argv=None):
     args = p.parse_args(argv)
     if not 1 <= args.interval <= 60:
         p.error("--interval must be between 1 and 60")
+    if args.watch_interval and not 0.05 <= args.watch_interval <= 60:
+        p.error("--watch-interval must be 0, or between 0.05 and 60")
+    if not 1 <= args.dip_percent <= 50:
+        p.error("--dip-percent must be between 1 and 50")
     return args
 
 
@@ -50,6 +58,12 @@ def fill_demo(store, days=40):
         device.read = lambda ts=ts: read(ts)
         sampler.tick(ts)
     sampler.flush()
+    for days_ago, seconds in ((0.31, 0.8), (3.2, 2.4), (12.4, 1.1), (33.7, 4.3)):
+        ts = now - days_ago * 86400
+        store.update_outage(store.start_outage(ts, 99), 99, seconds * 5 / 3600, ts + seconds)
+    for days_ago, seconds, volts in ((0.12, 0.6, 4.71), (0.55, 1.9, 4.52), (5.4, 0.4, 4.8), (35.1, 3.2, 4.44)):
+        ts = now - days_ago * 86400
+        store.add_dip(ts, ts + seconds, volts, 5.1)
 
 
 def main(argv=None):
@@ -64,7 +78,8 @@ def main(argv=None):
         log.setLevel(logging.INFO)
     else:
         store, device = Store(args.db), PiPower5(args.bus)
-    sampler = Sampler(device, store, args.interval, args.battery_wh, args.retention_days)
+    sampler = Sampler(device, store, args.interval, args.battery_wh, args.retention_days,
+                      args.watch_interval, args.dip_percent)
     server = Server((args.host, args.port), sampler, store)
 
     def stop(*_):

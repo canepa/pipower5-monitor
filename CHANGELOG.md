@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+- Short interruptions: the board is checked 10 times a second, and durations have tenths of a second.
+- Supply dips: drops in the voltage from the power adapter are logged.
+- Monthly summary of outages and dips.
+- New settings `PM_WATCH_INTERVAL` and `PM_DIP_PERCENT`.
+- API: `/api/history` also returns `dips` and `months`; outage times can now have decimals.
+
+The existing history is kept.
+
 ## 1.0.0
 
 First release: live state, history, outage log, JSON API, native and Docker installation, demo mode.

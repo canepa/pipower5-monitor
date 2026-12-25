@@ -1,7 +1,9 @@
+import contextlib
 import json
 import os
 import re
 import socket
+import sqlite3
 import struct
 import tempfile
 import threading
@@ -30,12 +32,12 @@ class FakeDevice:
     demo = True  # skips the confirmation delay
 
     def __init__(self):
-        self.percent, self.plugged = 90, True
+        self.percent, self.plugged, self.volts = 90, True, 5.0
         self.queue = []
 
     def read(self):
         plugged = self.queue.pop(0) if self.queue else self.plugged
-        return Reading(self.percent, 8.0, 0.0, 5.0, 2.0 if plugged else 0.0, 5.0, 1.2, plugged, False)
+        return Reading(self.percent, 8.0, 0.0, self.volts, 2.0 if plugged else 0.0, 5.0, 1.2, plugged, False)
 
     def read_shutdown_percent(self):
         return 25
@@ -156,6 +158,88 @@ class OutageTest(Base):
         third.tick(T0 + 1000)
         (o,) = self.outages()
         self.assertEqual((o["end"], o["approximate"]), (T0 + 1000, True))
+
+
+    def test_short_outage_is_caught_between_readings(self):
+        self.sampler.tick(T0)
+        self.sampler.watch(T0 + 1)
+        self.device.plugged = False
+        self.sampler.watch(T0 + 1.2)
+        self.sampler.watch(T0 + 1.3)
+        self.device.plugged = True
+        self.sampler.watch(T0 + 2)
+        (o,) = self.outages()
+        self.assertAlmostEqual(o["end"] - o["start"], 0.8, 2)
+        (month,) = self.store.history("day", T0 + 4000)["months"]
+        self.assertEqual((month["outages"], month["short"], month["outage_seconds"]), (1, 1, 0.8))
+
+
+class DipTest(Base):
+    def feed(self, start, volts, step=0.1):
+        for i, v in enumerate(volts):
+            self.device.volts = v
+            self.sampler.watch(start + i * step)
+
+    def dips(self):
+        return self.store.history("day", T0 + 4000)["dips"]
+
+    def test_dip_is_recorded(self):
+        self.feed(T0, [15] * 20 + [14, 13.5, 13.8] + [15] * 5 + [13.9] * 2 + [15] * 20)
+        (d,) = self.dips()  # two drops less than a second apart are one dip
+        self.assertAlmostEqual(d["end"] - d["start"], 1.0, 2)
+        self.assertEqual((d["lowest_v"], round(d["normal_v"], 1)), (13.5, 15))
+        summary = self.store.history("day", T0 + 4000)["summary"]
+        self.assertEqual((summary["dips"], summary["dip_lowest_v"]), (1, 13.5))
+
+    def test_noise_and_single_bad_readings_are_ignored(self):
+        self.feed(T0, [15, 14.6, 15.2, 14.5] * 10 + [2] + [15] * 20 + [25] + [15] * 20)
+        self.assertEqual(self.dips(), [])
+
+    def test_outage_is_not_also_a_dip(self):
+        self.feed(T0, [15] * 20 + [12, 9])
+        self.device.plugged = False
+        self.feed(T0 + 2.2, [1] * 20)
+        self.device.plugged = True
+        self.feed(T0 + 4.2, [5, 9, 12] + [15] * 60)
+        history = self.store.history("day", T0 + 4000)
+        self.assertEqual((len(history["dips"]), len(history["outages"])), (0, 1))
+
+    def test_lasting_change_becomes_the_new_normal(self):
+        self.feed(T0, [15] * 5 + [9] * 200, step=1)
+        (d,) = self.dips()
+        self.assertAlmostEqual(d["end"] - d["start"], 60, 0)
+        self.feed(T0 + 300, [15] * 5 + [14] * 5 + [15] * 5, step=1)  # and back up
+        self.assertEqual(len(self.dips()), 2)
+
+    def test_months(self):
+        self.sampler.tick(T0 - 70 * 86400)
+        self.sampler.flush()
+        self.store.add_dip(T0 - 40 * 86400, T0 - 40 * 86400 + 1, 13, 15)
+        months = self.store.history("day", T0)["months"]
+        self.assertIn(len(months), (3, 4))
+        self.assertEqual(sum(m["dips"] for m in months), 1)
+        self.assertEqual(months[0]["month"], time.strftime("%Y-%m", time.localtime(T0)))
+
+
+class UpgradeTest(unittest.TestCase):
+    def test_database_from_1_0(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "old.db")
+            with contextlib.closing(sqlite3.connect(path)) as db:
+                db.executescript("""
+                    CREATE TABLE minutes (ts INTEGER PRIMARY KEY, n INTEGER NOT NULL, battery REAL NOT NULL,
+                        battery_v REAL NOT NULL, input_w REAL NOT NULL, output_w REAL NOT NULL,
+                        output_max REAL NOT NULL, input_wh REAL NOT NULL, output_wh REAL NOT NULL);
+                    CREATE TABLE outages (id INTEGER PRIMARY KEY, start INTEGER NOT NULL, end INTEGER,
+                        battery_start INTEGER NOT NULL, battery_end INTEGER NOT NULL,
+                        output_wh REAL NOT NULL DEFAULT 0, approximate INTEGER NOT NULL DEFAULT 0);
+                    PRAGMA user_version = 1;""")
+                db.execute("INSERT INTO outages VALUES (1,?,?,97,94,0.06,0)", (T0, T0 + 56))
+                db.commit()
+            store = Store(path)
+            history = store.history("day", T0 + 100)
+            store.close()
+            self.assertEqual((history["summary"]["outage_seconds"], history["dips"]), (56, []))
 
 
 class WebTest(Base):
