@@ -40,12 +40,14 @@ Per rimuoverlo, esegui `sudo ./uninstall.sh`. Con `--purge` cancelli anche lo st
 ### Docker
 
 ```sh
-git clone https://github.com/canepa/pipower5-monitor.git
-cd pipower5-monitor
+mkdir pipower5-monitor && cd pipower5-monitor
+curl -fLO https://raw.githubusercontent.com/canepa/pipower5-monitor/main/compose.yaml
 echo "I2C_GID=$(stat -c %g /dev/i2c-1)" > .env
 echo "TZ=$(cat /etc/timezone 2>/dev/null || echo Europe/Rome)" >> .env
 docker compose up -d
 ```
+
+L'immagine pronta funziona su Raspberry Pi OS a 64 bit e a 32 bit (ARMv7). Per aggiornare: `docker compose pull && docker compose up -d`.
 
 Il container non è privilegiato: riceve solo `/dev/i2c-1`, gira con un utente senza permessi e ha il file system in sola lettura. Lo storico sta nel volume `data`.
 

@@ -40,12 +40,14 @@ To remove it, run `sudo ./uninstall.sh`. Add `--purge` to delete the history too
 ### Docker
 
 ```sh
-git clone https://github.com/canepa/pipower5-monitor.git
-cd pipower5-monitor
+mkdir pipower5-monitor && cd pipower5-monitor
+curl -fLO https://raw.githubusercontent.com/canepa/pipower5-monitor/main/compose.yaml
 echo "I2C_GID=$(stat -c %g /dev/i2c-1)" > .env
 echo "TZ=$(cat /etc/timezone 2>/dev/null || echo UTC)" >> .env
 docker compose up -d
 ```
+
+The ready-made image runs on 64-bit and 32-bit (ARMv7) Raspberry Pi OS. To update: `docker compose pull && docker compose up -d`.
 
 The container is not privileged: it only gets `/dev/i2c-1`, runs as an unprivileged user and has a read-only file system. The history is in the `data` volume.
 
@@ -125,6 +127,7 @@ Good to know:
 
 - An outage shorter than the reading interval can be missed.
 - If the Pi was off when the power came back, the end of the outage is the time it restarted, marked "approx.".
+- The battery percentage is the board's own figure. It dips under load and recovers as soon as the power is back, so after a short outage the drop looks larger than the energy really used.
 - The runtime is a rough estimate: nominal battery energy down to the shutdown threshold, minus 15% for losses, at the average load of the last minute.
 - Power readings come from the board, with its accuracy. Do not use them for billing.
 

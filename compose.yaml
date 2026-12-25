@@ -1,7 +1,7 @@
 services:
   pipower5-monitor:
-    build: .
-    image: pipower5-monitor
+    image: ghcr.io/canepa/pipower5-monitor:1
+    # To build it yourself instead: replace the line above with "build: ."
     container_name: pipower5-monitor
     restart: unless-stopped
     ports:
