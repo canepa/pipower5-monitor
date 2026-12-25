@@ -10,6 +10,7 @@ Cruscotto web leggero e in **sola lettura**, con storico, per l'UPS [SunFounder 
 - **Storico**: grafici di potenza e batteria per giorno, settimana, mese e anno, energia consumata
 - **Registro dei blackout**: inizio, durata, batteria ed energia usate, anche se il Raspberry si riavvia nel mezzo. Rileva anche le interruzioni di una frazione di secondo
 - **Cali dell'alimentatore**: quando la tensione che fornisce si abbassa senza mancare del tutto
+- **Avvisi sul telefono** (facoltativi): corrente assente, corrente tornata, batteria quasi scarica, tramite [ntfy](https://ntfy.sh)
 - **Riepilogo mensile**: blackout, tempo totale, il più lungo e cali dell'alimentatore
 - **Leggero**: circa 15 MB di RAM, un piccolo file SQLite, nessun pacchetto Python da installare
 - **Sicuro da lasciare acceso**: non può cambiare impostazioni né spegnere nulla, e gira senza root
@@ -76,10 +77,30 @@ Nativa: modifica `/etc/default/pipower5-monitor`, poi `sudo systemctl restart pi
 | `PM_DIP_PERCENT` | `5` | Abbassamento percentuale della tensione in ingresso registrato come calo (1-50) |
 | `PM_RETENTION_DAYS` | `0` | Cancella lo storico più vecchio di questi giorni. `0` = conserva tutto |
 | `PM_BATTERY_WH` | `14.8` | Energia della batteria, per stimare l'autonomia |
+| `PM_NTFY_URL` | vuoto | Indirizzo dell'argomento ntfy per gli avvisi. Vuoto = disattivati |
+| `PM_NTFY_TOKEN` | vuoto | Token di accesso ntfy, solo se il tuo argomento lo richiede |
+| `PM_ALERT_LANGUAGE` | `en` | Lingua degli avvisi, per esempio `it` |
 | `PM_I2C_BUS` | `1` | Numero del bus I2C |
 | `PM_DB` | impostato dall'installazione | File del database |
 
 Con Docker cambia la porta in `ports`, non con `PM_PORT`.
+
+## Avvisi sul telefono
+
+1. Installa l'app gratuita [ntfy](https://ntfy.sh) sul telefono e iscriviti a un argomento con un nome lungo e difficile da indovinare. Chi conosce il nome può leggere gli avvisi e inviarne di falsi: trattalo come una password.
+2. Imposta `PM_NTFY_URL=https://ntfy.sh/<il tuo argomento>` e `PM_ALERT_LANGUAGE=it`, poi riavvia. Funziona anche con un tuo server ntfy.
+3. Invia una prova:
+
+```sh
+# Nativa
+sudo sh -c 'set -a; . /etc/default/pipower5-monitor; cd /opt/pipower5-monitor; python3 -B -m pipower5_monitor --test-alert'
+# Docker
+docker exec pipower5-monitor python3 -m pipower5_monitor --test-alert
+```
+
+L'avviso arriva quando la corrente manca da 10 secondi, quando torna e quando alla batteria restano 10 punti prima dello spegnimento automatico. Le interruzioni più brevi vengono solo registrate. Il testo contiene l'ora o la durata e il livello della batteria, nient'altro.
+
+Durante un blackout l'avviso parte solo se il router e Internet funzionano ancora. Altrimenti il programma continua a riprovare e, quando la connessione torna, ricevi solo l'ultima notizia.
 
 ## Lingue
 
@@ -95,7 +116,7 @@ La scheda sta dopo l'alimentatore e vede solo ciò che lo attraversa. Le interru
 
 ## Sicurezza
 
-La pagina non ha password. Chi raggiunge la porta vede i dati dell'UPS ma non può modificare nulla. Non esporla direttamente su Internet: usa un reverse proxy con autenticazione, o una VPN.
+Nessun dato viene inviato all'esterno se non attivi gli avvisi sul telefono. La pagina non ha password. Chi raggiunge la porta vede i dati dell'UPS ma non può modificare nulla. Non esporla direttamente su Internet: usa un reverse proxy con autenticazione, o una VPN.
 
 ## Licenza
 

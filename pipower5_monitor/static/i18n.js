@@ -56,7 +56,11 @@ const TEXT = {
     "monthly": "By month",
     "short": "Under 10 s",
     "totalTime": "Total time",
-    "longest": "Longest"
+    "longest": "Longest",
+    "alertLost": "Power is out since {}. Battery at {}.",
+    "alertBack": "Power is back after {}. Battery at {}.",
+    "alertLow": "Power is out and the battery is at {}. Automatic shutdown at {}.",
+    "alertTest": "Test: alerts are working."
   },
   "it": {
     "lang": "Italiano",
@@ -114,7 +118,11 @@ const TEXT = {
     "monthly": "Riepilogo mensile",
     "short": "Sotto 10 s",
     "totalTime": "Tempo totale",
-    "longest": "Il più lungo"
+    "longest": "Il più lungo",
+    "alertLost": "Corrente assente dalle {}. Batteria al {}.",
+    "alertBack": "Corrente tornata dopo {}. Batteria al {}.",
+    "alertLow": "Corrente assente e batteria al {}. Spegnimento automatico al {}.",
+    "alertTest": "Prova: gli avvisi funzionano."
   },
   "de": {
     "lang": "Deutsch",
@@ -172,7 +180,11 @@ const TEXT = {
     "monthly": "Nach Monat",
     "short": "Unter 10 s",
     "totalTime": "Gesamtdauer",
-    "longest": "Längster"
+    "longest": "Längster",
+    "alertLost": "Stromausfall seit {}. Akku bei {}.",
+    "alertBack": "Strom nach {} wieder da. Akku bei {}.",
+    "alertLow": "Stromausfall, Akku bei {}. Automatische Abschaltung bei {}.",
+    "alertTest": "Test: Die Benachrichtigungen funktionieren."
   },
   "fr": {
     "lang": "Français",
@@ -230,7 +242,11 @@ const TEXT = {
     "monthly": "Par mois",
     "short": "Moins de 10 s",
     "totalTime": "Durée totale",
-    "longest": "La plus longue"
+    "longest": "La plus longue",
+    "alertLost": "Coupure de courant depuis {}. Batterie à {}.",
+    "alertBack": "Courant rétabli après {}. Batterie à {}.",
+    "alertLow": "Coupure de courant, batterie à {}. Arrêt automatique à {}.",
+    "alertTest": "Test : les alertes fonctionnent."
   },
   "es": {
     "lang": "Español",
@@ -288,7 +304,11 @@ const TEXT = {
     "monthly": "Por mes",
     "short": "Menos de 10 s",
     "totalTime": "Tiempo total",
-    "longest": "El más largo"
+    "longest": "El más largo",
+    "alertLost": "Corte de luz desde las {}. Batería al {}.",
+    "alertBack": "La luz ha vuelto después de {}. Batería al {}.",
+    "alertLow": "Corte de luz y batería al {}. Apagado automático al {}.",
+    "alertTest": "Prueba: los avisos funcionan."
   },
   "pt": {
     "lang": "Português",
@@ -346,7 +366,11 @@ const TEXT = {
     "monthly": "Por mês",
     "short": "Menos de 10 s",
     "totalTime": "Tempo total",
-    "longest": "A mais longa"
+    "longest": "A mais longa",
+    "alertLost": "Sem energia desde {}. Bateria em {}.",
+    "alertBack": "A energia voltou após {}. Bateria em {}.",
+    "alertLow": "Sem energia e bateria em {}. Desligamento automático em {}.",
+    "alertTest": "Teste: os alertas funcionam."
   },
   "nl": {
     "lang": "Nederlands",
@@ -404,7 +428,11 @@ const TEXT = {
     "monthly": "Per maand",
     "short": "Korter dan 10 s",
     "totalTime": "Totale tijd",
-    "longest": "Langste"
+    "longest": "Langste",
+    "alertLost": "Stroom uitgevallen sinds {}. Accu op {}.",
+    "alertBack": "Stroom terug na {}. Accu op {}.",
+    "alertLow": "Stroom uitgevallen en accu op {}. Automatische uitschakeling bij {}.",
+    "alertTest": "Test: de meldingen werken."
   },
   "pl": {
     "lang": "Polski",
@@ -462,7 +490,11 @@ const TEXT = {
     "monthly": "Według miesięcy",
     "short": "Poniżej 10 s",
     "totalTime": "Łączny czas",
-    "longest": "Najdłuższa"
+    "longest": "Najdłuższa",
+    "alertLost": "Brak zasilania od {}. Bateria: {}.",
+    "alertBack": "Zasilanie wróciło po {}. Bateria: {}.",
+    "alertLow": "Brak zasilania, bateria: {}. Automatyczne wyłączenie przy {}.",
+    "alertTest": "Test: powiadomienia działają."
   },
   "ja": {
     "lang": "日本語",
@@ -520,7 +552,11 @@ const TEXT = {
     "monthly": "月別",
     "short": "10秒未満",
     "totalTime": "合計時間",
-    "longest": "最長"
+    "longest": "最長",
+    "alertLost": "{}から停電しています。バッテリー残量 {}。",
+    "alertBack": "{}後に電力が復旧しました。バッテリー残量 {}。",
+    "alertLow": "停電中、バッテリー残量 {}。{}で自動シャットダウンします。",
+    "alertTest": "テスト: 通知は正常に動作しています。"
   },
   "zh": {
     "lang": "简体中文",
@@ -578,6 +614,10 @@ const TEXT = {
     "monthly": "按月统计",
     "short": "10 秒以下",
     "totalTime": "总时长",
-    "longest": "最长"
+    "longest": "最长",
+    "alertLost": "自 {} 起停电。电池电量 {}。",
+    "alertBack": "停电 {} 后已恢复供电。电池电量 {}。",
+    "alertLow": "停电中，电池电量 {}。降至 {} 时自动关机。",
+    "alertTest": "测试：通知功能正常。"
   }
 };

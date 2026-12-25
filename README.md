@@ -10,6 +10,7 @@ A lightweight, **read-only** web dashboard with history for the [SunFounder PiPo
 - **History**: power and battery charts by day, week, month and year, energy used
 - **Outage log**: start, duration, battery and energy used, even if the Pi restarts in the middle of one. Interruptions of a fraction of a second are caught too
 - **Supply dips**: when the voltage from the power adapter sags without failing
+- **Phone alerts** (optional): power lost, power back, battery almost empty, through [ntfy](https://ntfy.sh)
 - **Monthly summary**: outages, total time, longest one and supply dips
 - **Light**: about 15 MB of RAM, one small SQLite file, no Python packages to install
 - **Safe to leave on**: it cannot change settings or shut anything down, and it runs without root
@@ -76,10 +77,30 @@ Native: edit `/etc/default/pipower5-monitor`, then `sudo systemctl restart pipow
 | `PM_DIP_PERCENT` | `5` | Drop in the input voltage that is logged as a supply dip (1-50) |
 | `PM_RETENTION_DAYS` | `0` | Delete history older than this. `0` = keep everything |
 | `PM_BATTERY_WH` | `14.8` | Battery energy, used for the runtime estimate |
+| `PM_NTFY_URL` | empty | ntfy topic address for phone alerts. Empty = off |
+| `PM_NTFY_TOKEN` | empty | ntfy access token, only if your topic needs one |
+| `PM_ALERT_LANGUAGE` | `en` | Language of the alerts: `en`, `it`, `de`, `fr`, `es`, `pt`, `nl`, `pl`, `ja`, `zh` |
 | `PM_I2C_BUS` | `1` | I2C bus number |
 | `PM_DB` | set by the installer | Database file |
 
 With Docker, change the port in `ports` rather than with `PM_PORT`.
+
+## Phone alerts
+
+1. Install the free [ntfy](https://ntfy.sh) app on the phone and subscribe to a topic with a long name that is hard to guess. Anyone who knows the name can read the alerts and send fake ones, so treat it like a password.
+2. Set `PM_NTFY_URL=https://ntfy.sh/<your topic>` and, if you like, `PM_ALERT_LANGUAGE`, then restart. Your own ntfy server works too.
+3. Send a test:
+
+```sh
+# Native
+sudo sh -c 'set -a; . /etc/default/pipower5-monitor; cd /opt/pipower5-monitor; python3 -B -m pipower5_monitor --test-alert'
+# Docker
+docker exec pipower5-monitor python3 -m pipower5_monitor --test-alert
+```
+
+You get an alert when the power has been out for 10 seconds, when it comes back, and when the battery is within 10 points of the automatic shutdown. Shorter interruptions are only logged. The text contains the time or duration and the battery level, nothing else.
+
+During an outage the alert can only leave if the router and the Internet connection still work. Otherwise the program keeps trying, and you get only the latest news once the connection is back.
 
 ## Languages
 
@@ -121,7 +142,7 @@ Units are V, A, W and Wh; times are Unix timestamps. `source` is `ac` or `batter
 
 ## Security
 
-The page has no login. Anyone who can reach the port can see the UPS data, but cannot change anything: the server only answers GET and HEAD, and the program never writes settings to the board. Do not expose it directly to the Internet; put it behind a reverse proxy with authentication, or a VPN. It works under a subpath too, as long as the proxy strips the prefix and the address ends with `/`.
+Nothing is sent anywhere unless you turn on the phone alerts. The page has no login. Anyone who can reach the port can see the UPS data, but cannot change anything: the server only answers GET and HEAD, and the program never writes settings to the board. Do not expose it directly to the Internet; put it behind a reverse proxy with authentication, or a VPN. It works under a subpath too, as long as the proxy strips the prefix and the address ends with `/`.
 
 ## How it works
 

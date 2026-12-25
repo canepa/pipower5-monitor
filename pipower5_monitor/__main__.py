@@ -2,6 +2,7 @@ import argparse
 import logging
 import os
 import signal
+import sys
 import tempfile
 import threading
 import time
@@ -34,6 +35,13 @@ def parse_args(argv=None):
                    help="battery energy, for the runtime estimate [PM_BATTERY_WH]")
     p.add_argument("--retention-days", type=int, default=env("PM_RETENTION_DAYS", "0"),
                    help="delete history older than this, 0 = keep everything [PM_RETENTION_DAYS]")
+    p.add_argument("--ntfy-url", default=env("PM_NTFY_URL", ""),
+                   help="ntfy topic address for phone alerts, empty = off [PM_NTFY_URL]")
+    p.add_argument("--ntfy-token", default=env("PM_NTFY_TOKEN", ""),
+                   help="ntfy access token, if the topic needs one [PM_NTFY_TOKEN]")
+    p.add_argument("--alert-language", default=env("PM_ALERT_LANGUAGE", "en"),
+                   help="language of the alerts, such as it or de [PM_ALERT_LANGUAGE]")
+    p.add_argument("--test-alert", action="store_true", help="send a test alert and exit")
     p.add_argument("--demo", action="store_true", help="simulated data, no hardware needed")
     p.add_argument("--version", action="version", version=__version__)
     args = p.parse_args(argv)
@@ -43,7 +51,22 @@ def parse_args(argv=None):
         p.error("--watch-interval must be 0, or between 0.05 and 60")
     if not 1 <= args.dip_percent <= 50:
         p.error("--dip-percent must be between 1 and 50")
+    if args.ntfy_url and not args.ntfy_url.startswith(("https://", "http://")):
+        p.error("--ntfy-url must start with https:// or http://")
+    if args.test_alert and not args.ntfy_url:
+        p.error("--test-alert needs --ntfy-url")
     return args
+
+
+def make_notifier(args):
+    if not args.ntfy_url:
+        return None
+    from .notify import Notifier  # loaded only when needed, to save memory
+
+    try:
+        return Notifier(args.ntfy_url, args.ntfy_token, args.alert_language)
+    except ValueError as err:
+        sys.exit(f"alerts: {err}")
 
 
 def fill_demo(store, days=40):
@@ -70,6 +93,14 @@ def main(argv=None):
     args = parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     log = logging.getLogger("pipower5-monitor")
+    notifier = None if args.demo else make_notifier(args)
+    if args.test_alert:
+        try:
+            notifier.send("alertTest", notifier.message("alertTest"))
+        except Exception as err:
+            sys.exit(f"alert not sent: {err}")
+        print("alert sent")
+        return
     if args.demo:
         folder = tempfile.TemporaryDirectory(prefix="pipower5-demo-")
         store, device = Store(os.path.join(folder.name, "demo.db")), DemoDevice()
@@ -79,7 +110,9 @@ def main(argv=None):
     else:
         store, device = Store(args.db), PiPower5(args.bus)
     sampler = Sampler(device, store, args.interval, args.battery_wh, args.retention_days,
-                      args.watch_interval, args.dip_percent)
+                      args.watch_interval, args.dip_percent, notifier)
+    if notifier:
+        notifier.start()
     server = Server((args.host, args.port), sampler, store)
 
     def stop(*_):

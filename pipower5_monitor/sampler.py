@@ -6,6 +6,7 @@ import time
 from collections import deque
 
 from .device import DeviceError
+from .store import SHORT_OUTAGE
 
 log = logging.getLogger("pipower5-monitor")
 
@@ -17,12 +18,13 @@ RUNTIME_EFFICIENCY = 0.85
 DIP_RECOVERED = 1  # seconds back to normal before a dip counts as finished
 DIP_MAX = 60  # after this long, the lower voltage is accepted as the new normal
 DIP_SETTLE = 3  # ignore the ramp when the power comes back
+LOW_MARGIN = 10  # alert this many percentage points before the automatic shutdown
 DIP_AVERAGE = 600  # seconds, how slowly the normal voltage follows the readings
 
 
 class Sampler:
     def __init__(self, device, store, interval=5, battery_wh=14.8, retention_days=0,
-                 watch_interval=0.1, dip_percent=5):
+                 watch_interval=0.1, dip_percent=5, notifier=None):
         self.device = device
         self.store = store
         self.interval = interval
@@ -41,7 +43,10 @@ class Sampler:
         self._shutdown_percent = None
         self._failing = False
         self._first = True
+        self.notifier = notifier
         self._outage = store.open_outage()
+        # After a restart during an outage, do not announce the same outage again.
+        self._alerts = {"lost"} if self._outage else set()
         self._normal_v = None
         self._last_v = None  # previous (time, input voltage), None when unknown
         self._unplugged_at = None
@@ -134,11 +139,13 @@ class Sampler:
     def _track_outage(self, now, reading, output_wh):
         if self._outage is None:
             if not reading.plugged_in:
-                self._outage = (self.store.start_outage(now, reading.battery_percent), 0.0)
+                self._outage = (self.store.start_outage(now, reading.battery_percent), 0.0, now)
+                self._alerts = set()
                 log.warning("power lost, battery at %d%%", reading.battery_percent)
             return
-        outage_id, used = self._outage[0], self._outage[1] + output_wh
-        self._outage = (outage_id, used)
+        outage_id, used, start = self._outage[0], self._outage[1] + output_wh, self._outage[2]
+        self._outage = (outage_id, used, start)
+        self._alert(now - start, start, reading)
         if reading.plugged_in:
             # On the very first reading the power came back while we were not running.
             self.store.update_outage(outage_id, reading.battery_percent, used, now, self._first)
@@ -146,6 +153,22 @@ class Sampler:
             log.warning("power restored, battery at %d%%", reading.battery_percent)
         elif len(self._rows) == 1:  # once a minute
             self.store.update_outage(outage_id, reading.battery_percent, used)
+
+    def _alert(self, seconds, start, reading):
+        """Phone alerts. Outages of a few seconds are only logged."""
+        if self.notifier is None or (seconds < SHORT_OUTAGE and "lost" not in self._alerts):
+            return
+        percent = reading.battery_percent
+        if reading.plugged_in:
+            self.notifier.power_back(max(0, seconds), percent)
+            return
+        if "lost" not in self._alerts:
+            self._alerts.add("lost")
+            self.notifier.power_lost(start, percent)
+        floor = self._shutdown_percent
+        if floor is not None and percent <= floor + LOW_MARGIN and "low" not in self._alerts:
+            self._alerts.add("low")
+            self.notifier.battery_low(percent, floor)
 
     def _track_dip(self, now, reading):
         """Log when the power supply sags without failing. Needs two low readings in a row."""

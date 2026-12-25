@@ -11,9 +11,11 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from pipower5_monitor.device import DemoDevice, DeviceError, Reading, parse_block
+from pipower5_monitor.notify import Notifier
 from pipower5_monitor.sampler import Sampler
 from pipower5_monitor.store import Store
 from pipower5_monitor.web import Server
@@ -219,6 +221,81 @@ class DipTest(Base):
         self.assertIn(len(months), (3, 4))
         self.assertEqual(sum(m["dips"] for m in months), 1)
         self.assertEqual(months[0]["month"], time.strftime("%Y-%m", time.localtime(T0)))
+
+
+class AlertTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.sent = sent = []
+
+        class Recorder:
+            def __getattr__(self, name):
+                return lambda *values: sent.append((name, *values))
+
+        self.sampler.notifier = self.recorder = Recorder()
+
+    def test_outage(self):
+        self.run_ticks(T0, 60)
+        self.device.plugged = False
+        self.run_ticks(T0 + 60, 60)
+        self.device.percent = 34
+        self.run_ticks(T0 + 120, 60)
+        self.device.plugged = True
+        self.run_ticks(T0 + 180, 60)
+        self.assertEqual(self.sent, [
+            ("power_lost", T0 + 60, 90), ("battery_low", 34, 25), ("power_back", 120, 34)])
+
+    def test_short_outage_is_silent(self):
+        self.run_ticks(T0, 60)
+        self.device.plugged = False
+        self.sampler.tick(T0 + 60)
+        self.device.plugged = True
+        self.run_ticks(T0 + 65, 60)
+        self.assertEqual(self.sent, [])
+
+    def test_restart_during_an_outage(self):
+        self.device.plugged = False
+        self.run_ticks(T0, 60)
+        self.sent.clear()
+        second = Sampler(self.device, self.store, interval=5, notifier=self.recorder)
+        self.run_ticks(T0 + 60, 30, second)
+        self.device.plugged = True
+        second.tick(T0 + 100)
+        self.assertEqual(self.sent, [("power_back", 100, 90)])
+
+
+class NotifierTest(unittest.TestCase):
+    def test_retries_and_sends_only_the_latest(self):
+        received, answers, done = [], [503, 200], threading.Event()
+
+        class Ntfy(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"])).decode()
+                received.append((self.path, self.headers["Authorization"], self.headers["Priority"], body))
+                self.send_response(answers.pop(0))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                if not answers:
+                    done.set()
+
+        with HTTPServer(("127.0.0.1", 0), Ntfy) as server:
+            threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
+            notifier = Notifier(f"http://127.0.0.1:{server.server_port}/topic", "secret", "it")
+            notifier.first_wait = 0.05
+            notifier.power_lost(T0, 97)
+            notifier.power_back(3900, 80)
+            notifier.start()
+            self.assertTrue(done.wait(5))
+            server.shutdown()
+        expected = ("/topic", "Bearer secret", "default", "Corrente tornata dopo 1 h 5 min. Batteria al 80%.")
+        self.assertEqual(received, [expected] * 2)
+
+    def test_unknown_language(self):
+        with self.assertRaises(ValueError):
+            Notifier("http://127.0.0.1/x", language="xx")
 
 
 class UpgradeTest(unittest.TestCase):

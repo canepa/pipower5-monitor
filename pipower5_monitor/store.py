@@ -78,9 +78,9 @@ class Store:
             )
 
     def open_outage(self):
-        """The outage in progress as (id, output_wh), or None."""
+        """The outage in progress as (id, output_wh, start), or None."""
         return self.db.execute(
-            "SELECT id, output_wh FROM outages WHERE end IS NULL ORDER BY id DESC LIMIT 1"
+            "SELECT id, output_wh, start FROM outages WHERE end IS NULL ORDER BY id DESC LIMIT 1"
         ).fetchone()
 
     def start_outage(self, ts, battery):

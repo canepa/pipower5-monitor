@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Optional phone alerts through ntfy: power lost, power back, battery almost empty. Off unless `PM_NTFY_URL` is set.
+- New settings `PM_NTFY_URL`, `PM_NTFY_TOKEN` and `PM_ALERT_LANGUAGE`; new option `--test-alert`.
+- The installer makes `/etc/default/pipower5-monitor` readable by root only.
+
 ## 1.1.0
 
 - Short interruptions: the board is checked 10 times a second, and durations have tenths of a second.
