@@ -78,10 +78,13 @@ class Store:
             )
 
     def open_outage(self):
-        """The outage in progress as (id, output_wh, start), or None."""
-        return self.db.execute(
-            "SELECT id, output_wh, start FROM outages WHERE end IS NULL ORDER BY id DESC LIMIT 1"
+        """The outage left in progress by a previous run, or None."""
+        row = self.db.execute(
+            """SELECT id, start, battery_start, battery_end, output_wh FROM outages
+            WHERE end IS NULL ORDER BY id DESC LIMIT 1"""
         ).fetchone()
+        return row and {**dict(zip(("id", "start", "battery_start", "battery", "wh"), row)),
+                        "end": None, "approximate": False, "ours": False}
 
     def start_outage(self, ts, battery):
         with self.db:
@@ -90,11 +93,12 @@ class Store:
                 (round(ts, 1), battery, battery),
             ).lastrowid
 
-    def update_outage(self, outage_id, battery, output_wh, end=None, approximate=False):
+    def update_outage(self, outage_id, battery, output_wh, end=None, approximate=False, start=None):
         with self.db:
             self.db.execute(
-                "UPDATE outages SET battery_end=?, output_wh=?, end=?, approximate=? WHERE id=?",
-                (battery, output_wh, None if end is None else round(end, 1), int(approximate), outage_id),
+                "UPDATE outages SET battery_end=?, output_wh=?, end=?, approximate=?, start=coalesce(?, start) WHERE id=?",
+                (battery, output_wh, None if end is None else round(end, 1), int(approximate),
+                 None if start is None else round(start, 1), outage_id),
             )
 
     def add_dip(self, start, end, lowest_v, normal_v):

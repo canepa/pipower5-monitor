@@ -176,6 +176,58 @@ class OutageTest(Base):
         self.assertEqual((month["outages"], month["short"], month["outage_seconds"]), (1, 1, 0.8))
 
 
+    def test_restart_with_an_old_clock(self):
+        """Without a clock battery the Pi boots with an old time, corrected later by the network."""
+        self.device.plugged = False
+        self.run_ticks(T0, 120)
+        self.device.plugged = True
+        second = Sampler(self.device, self.store, interval=5)
+        self.run_ticks(T0 + 600, 30, second)
+        second.clock_changed(3000)
+        (o,) = self.outages()
+        self.assertEqual((o["start"], o["end"], o["approximate"]), (T0, T0 + 3600, True))
+
+    def test_clock_set_back_during_an_outage(self):
+        self.sampler.tick(T0)
+        self.device.plugged = False
+        self.run_ticks(T0 + 5, 600)
+        self.sampler.clock_changed(-3600)
+        self.device.plugged = True
+        self.sampler.tick(T0 + 5 + 600 - 3600)
+        (o,) = self.store.db.execute("SELECT start, end FROM outages")
+        self.assertEqual(o, (T0 + 5 - 3600, T0 + 5 + 600 - 3600))
+
+    def test_stopping_saves_the_latest_values(self):
+        self.device.plugged = False
+        self.run_ticks(T0, 30)
+        self.device.percent = 70
+        self.sampler.tick(T0 + 30)
+        self.sampler.finish()
+        (o,) = self.outages()
+        self.assertEqual((o["battery_end"], o["end"]), (70, None))
+        self.assertGreater(o["output_wh"], 0)
+
+    def test_no_blind_spot_after_a_bad_reading(self):
+        device, started = self.device, time.monotonic()
+        reads, normal_read = [], device.read
+
+        def read():
+            reads.append(time.monotonic())
+            if len(reads) == 4:
+                raise DeviceError("bad reading")
+            return normal_read()
+
+        device.read = read
+        sampler = Sampler(device, self.store, interval=5, watch_interval=0.05)
+        thread = threading.Thread(target=sampler.run)
+        thread.start()
+        while len(reads) < 8 and time.monotonic() - started < 5:
+            time.sleep(0.02)
+        sampler.stop.set()
+        thread.join()
+        self.assertLess(reads[4] - reads[3], 0.5)
+
+
 class DipTest(Base):
     def feed(self, start, volts, step=0.1):
         for i, v in enumerate(volts):
@@ -264,7 +316,84 @@ class AlertTest(Base):
         self.assertEqual(self.sent, [("power_back", T0 + 100, 100, 90)])
 
 
+    def test_restart_in_the_first_seconds_of_an_outage(self):
+        self.device.plugged = False
+        self.sampler.tick(T0)
+        second = Sampler(self.device, self.store, interval=5, notifier=self.recorder)
+        self.run_ticks(T0 + 5, 60, second)
+        self.assertEqual(self.sent, [("power_lost", T0, 90)])
+
+    def test_corrected_clock_corrects_the_alert(self):
+        self.device.plugged = False
+        self.run_ticks(T0, 60)
+        self.sent.clear()
+        self.device.plugged = True
+        second = Sampler(self.device, self.store, interval=5, notifier=self.recorder)
+        second.tick(T0 + 600)
+        second.clock_changed(3000)
+        self.assertEqual(self.sent, [("power_back", T0 + 600, 600, 90), ("power_back", T0 + 3600, 3600, 90)])
+
+    def test_full_disk(self):
+        """Nothing can be written: outages, alerts and live data go on, and the outage is saved later."""
+        self.run_ticks(T0, 120)
+        writes = "add_minute", "start_outage", "update_outage", "add_dip", "prune"
+        for name in writes:
+            setattr(self.store, name, self.full)
+        self.device.plugged = False
+        self.run_ticks(T0 + 120, 300)
+        self.assertEqual(self.sampler.status()["source"], "battery")
+        self.device.plugged = True
+        self.run_ticks(T0 + 420, 120)
+        self.assertEqual(self.sampler.status()["source"], "ac")
+        self.assertEqual(self.sent, [("power_lost", T0 + 120, 90), ("power_back", T0 + 420, 300, 90)])
+        for name in writes:
+            delattr(self.store, name)
+        self.run_ticks(T0 + 540, 120)
+        (o,) = self.store.history("day", T0 + 4000)["outages"]
+        self.assertEqual((o["start"], o["end"]), (T0 + 120, T0 + 420))
+
+    @staticmethod
+    def full(*args):
+        raise sqlite3.OperationalError("database or disk is full")
+
+
 class NotifierTest(unittest.TestCase):
+    def test_redirects_are_not_followed(self):
+        methods = []
+
+        class Redirect(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                methods.append("POST")
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(301)
+                self.send_header("Location", "/elsewhere")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def do_GET(self):
+                methods.append("GET")
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+        with HTTPServer(("127.0.0.1", 0), Redirect) as server:
+            threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
+            notifier = Notifier(f"http://127.0.0.1:{server.server_port}/topic", "secret")
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                notifier.send("alertTest", "test")
+            caught.exception.close()
+            server.shutdown()
+        self.assertEqual(methods, ["POST"])
+
+    def test_old_news_is_dropped_when_the_power_is_back(self):
+        notifier = Notifier("http://127.0.0.1/x", events="lost,low")
+        notifier.power_lost(T0, 97)
+        notifier.power_back(T0, 60, 90)
+        self.assertIsNone(notifier._pending)
+
     def test_retries_and_sends_only_the_latest(self):
         received, answers, done = [], [503, 200], threading.Event()
 

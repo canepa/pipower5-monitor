@@ -1,6 +1,7 @@
 """Polls the UPS, keeps the live state, and feeds the history."""
 
 import logging
+import sqlite3
 import threading
 import time
 from collections import deque
@@ -19,6 +20,7 @@ DIP_RECOVERED = 1  # seconds back to normal before a dip counts as finished
 DIP_MAX = 60  # after this long, the lower voltage is accepted as the new normal
 DIP_SETTLE = 10  # seconds; a USB-C supply starts at 5 V and takes a few to agree on 15 V
 LOW_MARGIN = 10  # alert this many percentage points before the automatic shutdown
+CLOCK_JUMP = 2  # seconds; smaller corrections of the clock do not matter
 DIP_AVERAGE = 600  # seconds, how slowly the normal voltage follows the readings
 
 
@@ -44,9 +46,11 @@ class Sampler:
         self._failing = False
         self._first = True
         self.notifier = notifier
-        self._outage = store.open_outage()
-        # After a restart during an outage, do not announce the same outage again.
-        self._alerts = {"lost"} if self._outage else set()
+        self._outage = store.open_outage()  # "ours" is True if it began while this process was running
+        self._closed = None  # the last finished outage
+        self._unsaved = []  # finished outages still to be written
+        self._storage_failing = False
+        self._alerts = set()
         self._normal_v = None
         self._last_v = None  # previous (time, input voltage), None when unknown
         self._unplugged_at = None
@@ -136,31 +140,65 @@ class Sampler:
             "demo": self.device.demo,
         }
 
+    # --- storage: trouble here, such as a full disk, must not stop outages, alerts or live data ---
+
+    def _save(self, write, *values):
+        try:
+            write(*values)
+        except sqlite3.Error as err:
+            if not self._storage_failing:
+                log.error("cannot write the history: %s", err)
+            self._storage_failing = True
+            return False
+        if self._storage_failing:
+            log.info("the history is writable again")
+        self._storage_failing = False
+        return True
+
+    def _write_outage(self, o):
+        if o["id"] is None:
+            o["id"] = self.store.start_outage(o["start"], o["battery_start"])
+        end = None if o["end"] is None else max(o["start"], o["end"])
+        self.store.update_outage(o["id"], o["battery"], o["wh"], end, o["approximate"], o["start"])
+
+    def _save_outage(self, outage):
+        saved = self._save(self._write_outage, outage)
+        self._unsaved = [o for o in self._unsaved if o is not outage]
+        if not saved and outage["end"] is not None:
+            self._unsaved.append(outage)
+
+    # --- outages ---
+
     def _track_outage(self, now, reading, output_wh):
-        if self._outage is None:
+        percent = reading.battery_percent
+        outage = self._outage
+        if outage is None:
             if not reading.plugged_in:
-                self._outage = (self.store.start_outage(now, reading.battery_percent), 0.0, now)
+                self._outage = {"id": None, "start": now, "end": None, "battery_start": percent, "battery": percent,
+                                "wh": 0.0, "approximate": False, "ours": True}
                 self._alerts = set()
-                log.warning("power lost, battery at %d%%", reading.battery_percent)
+                log.warning("power lost, battery at %d%%", percent)
+                self._save_outage(self._outage)
             return
-        outage_id, used, start = self._outage[0], self._outage[1] + output_wh, self._outage[2]
-        self._outage = (outage_id, used, start)
-        self._alert(now - start, start, reading)
+        if self._first and not 0 <= now - outage["start"] < SHORT_OUTAGE:
+            self._alerts.add("lost")  # announced before the restart: do not repeat it
+        outage["wh"] += output_wh
+        outage["battery"] = percent
         if reading.plugged_in:
             # On the very first reading the power came back while we were not running.
-            self.store.update_outage(outage_id, reading.battery_percent, used, now, self._first)
-            self._outage = None
-            log.warning("power restored, battery at %d%%", reading.battery_percent)
-        elif len(self._rows) == 1:  # once a minute
-            self.store.update_outage(outage_id, reading.battery_percent, used)
+            outage["end"], outage["approximate"] = now, self._first
+            self._outage, self._closed = None, outage
+            log.warning("power restored, battery at %d%%", percent)
+            self._alert_back(outage)
+            self._save_outage(outage)
+            return
+        self._alert(now - outage["start"], outage["start"], percent)
+        if len(self._rows) == 1:  # once a minute
+            self._save_outage(outage)
 
-    def _alert(self, seconds, start, reading):
+    def _alert(self, seconds, start, percent):
         """Phone alerts. Outages of a few seconds are only logged."""
         if self.notifier is None or (seconds < SHORT_OUTAGE and "lost" not in self._alerts):
-            return
-        percent = reading.battery_percent
-        if reading.plugged_in:
-            self.notifier.power_back(start + seconds, max(0, seconds), percent)
             return
         if "lost" not in self._alerts:
             self._alerts.add("lost")
@@ -169,6 +207,31 @@ class Sampler:
         if floor is not None and percent <= floor + LOW_MARGIN and "low" not in self._alerts:
             self._alerts.add("low")
             self.notifier.battery_low(percent, floor)
+
+    def _alert_back(self, outage):
+        seconds = max(0, outage["end"] - outage["start"])
+        if self.notifier and (seconds >= SHORT_OUTAGE or "lost" in self._alerts):
+            self.notifier.power_back(outage["end"], seconds, outage["battery"])
+
+    def clock_changed(self, jump):
+        """The clock was set, typically a while after booting: correct the times noted before.
+
+        A Raspberry Pi without a clock battery starts with an old time, so an outage
+        that ended with a full shutdown would otherwise look too short.
+        """
+        self._dip = self._last_v = None
+        if self._outage:
+            if self._outage["ours"]:
+                self._outage["start"] += jump
+                self._save_outage(self._outage)
+        elif self._closed:
+            outage = self._closed
+            outage["end"] += jump
+            if outage["ours"]:
+                outage["start"] += jump
+            self._save_outage(outage)
+            if abs(jump) >= 60:
+                self._alert_back(outage)
 
     def _track_dip(self, now, reading):
         """Log when the power supply sags without failing. Needs two low readings in a row."""
@@ -213,7 +276,7 @@ class Sampler:
     def _end_dip(self, end):
         dip, self._dip = self._dip, None
         if end > dip["start"]:  # otherwise the clock was changed
-            self.store.add_dip(dip["start"], end, dip["lowest"], self._normal_v)
+            self._save(self.store.add_dip, dip["start"], end, dip["lowest"], self._normal_v)
             log.warning("supply dip: %.2f V instead of %.2f V for %.1f s",
                         dip["lowest"], self._normal_v, end - dip["start"])
 
@@ -223,15 +286,19 @@ class Sampler:
         except DeviceError as err:
             log.debug("shutdown percentage: %s", err)
         if self._minute is None or int(now) // 86400 != self._minute // 86400:
-            self.store.prune(self.retention_days, now)
+            self._save(self.store.prune, self.retention_days, now)
+        for outage in self._unsaved:
+            self._save_outage(outage)
 
     def flush(self):
         """Write the readings collected so far as one row."""
         if not self._rows:
             return
-        readings = [row[0] for row in self._rows]
+        rows, self._rows = self._rows, []
+        readings = [row[0] for row in rows]
         n = len(readings)
-        self.store.add_minute(
+        self._save(
+            self.store.add_minute,
             self._minute,
             n,
             sum(r.battery_percent for r in readings) / n,
@@ -239,32 +306,45 @@ class Sampler:
             sum(r.input_power for r in readings) / n,
             sum(r.output_power for r in readings) / n,
             max(r.output_power for r in readings),
-            sum(row[1] for row in self._rows),
-            sum(row[2] for row in self._rows),
+            sum(row[1] for row in rows),
+            sum(row[2] for row in rows),
         )
-        self._rows = []
+
+    def finish(self):
+        """Write what is still in memory, before stopping."""
+        self.flush()
+        if self._dip and self._last_v:
+            self._end_dip(self._dip["end"] or self._last_v[0])
+        for outage in [*self._unsaved, *([self._outage] if self._outage else [])]:
+            self._save_outage(outage)
 
     def run(self):
         next_tick = 0
+        offset = time.time() - time.monotonic()
         while not self.stop.is_set():
-            started = time.monotonic()
+            started, now = time.monotonic(), time.time()
+            jump, offset = now - started - offset, now - started
             pause = min(self.watch_interval or self.interval, self.interval)
             try:
+                if abs(jump) > CLOCK_JUMP:
+                    self.clock_changed(jump)
                 if started >= next_tick:
                     next_tick = started + self.interval - pause / 2
-                    self.tick()
+                    self.tick(now)
                 else:
-                    self.watch()
+                    self.watch(now)
                 if self._failing:
                     log.info("UPS is readable again")
                 self._failing = False
             except DeviceError as err:
-                if not self._failing:
+                if self._failing:
+                    pause = min(1, self.interval)
+                else:  # a single bad reading: look again at once, the power may be flickering
                     log.error("cannot read the UPS: %s", err)
+                    pause = min(1, pause)
                 self._failing = True
-                pause = min(1, self.interval)
-            except Exception:  # e.g. disk full: keep serving live data
+            except Exception:
                 log.exception("sampling failed")
                 pause = self.interval
             self.stop.wait(max(0.02, pause - (time.monotonic() - started)))
-        self.flush()
+        self.finish()

@@ -1,5 +1,6 @@
 """Optional phone alerts through ntfy (https://ntfy.sh, or your own server)."""
 
+import http.client
 import json
 import logging
 import threading
@@ -21,6 +22,13 @@ STYLE = {  # ntfy priority and icon
 }
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirected POST arrives as a GET: nothing is published, and the token goes elsewhere."""
+
+    def redirect_request(self, *args):
+        return None  # reported as an HTTP error
+
+
 def load_texts(language):
     source = (resources.files(__package__) / "static" / "i18n.js").read_text(encoding="utf-8")
     texts = json.loads(source.split("const TEXT =", 1)[1].strip().rstrip(";"))
@@ -38,6 +46,7 @@ class Notifier:
         if not names <= set(EVENTS):
             raise ValueError("alerts must be a list of: " + ", ".join(EVENTS))
         self.enabled = {EVENTS[name] for name in names}
+        self.opener = urllib.request.build_opener(NoRedirect)
         self.first_wait = 15
         self._pending = None
         self._changed = threading.Condition()
@@ -58,6 +67,10 @@ class Notifier:
 
     def _queue(self, key, *values):
         if key not in self.enabled:
+            if key == "alertBack":  # an alert still waiting for the network is now out of date
+                with self._changed:
+                    self._pending = None
+                    self._changed.notify()
             return
         with self._changed:
             # Only the latest news matters if the network was down in the meantime.
@@ -89,7 +102,7 @@ class Notifier:
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
         request = urllib.request.Request(self.url, text.encode(), headers, method="POST")
-        with urllib.request.urlopen(request, timeout=10):
+        with self.opener.open(request, timeout=10):
             pass
 
     def _run(self):
@@ -109,9 +122,9 @@ class Notifier:
                 err.close()
                 done = 400 <= err.code < 500 and err.code not in (408, 429)
                 log.warning("alert refused by the server: HTTP %d", err.code)
-            except OSError as err:
-                done = False
-                log.info("alert not sent yet: %s", type(err).__name__)
+            except (OSError, http.client.HTTPException) as err:
+                done = isinstance(err, http.client.InvalidURL)
+                log.info("alert not sent%s: %s", "" if done else " yet", type(err).__name__)
             except Exception as err:
                 log.error("alert not sent: %s", type(err).__name__)
             with self._changed:

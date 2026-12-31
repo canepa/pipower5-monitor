@@ -62,7 +62,7 @@ let live = null;
 
 async function refreshStatus() {
   try {
-    const response = await fetch("api/status", { cache: "no-store" });
+    const response = await fetch("api/status", { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("offline");
     showStatus(await response.json());
   } catch (err) {
@@ -76,6 +76,7 @@ function showStatus(s) {
   const onBattery = s.source === "battery";
   const changed = live && live.source !== s.source;
   const redraw = live?.shutdown_percent !== s.shutdown_percent;
+  const back = $("live").classList.contains("offline");
   live = s;
   $("live").classList.remove("offline");
   $("demo").hidden = !s.demo;
@@ -96,7 +97,7 @@ function showStatus(s) {
   }
   set("runtime", s.runtime_minutes == null ? "–" : duration(s.runtime_minutes * 60));
   set("runtime-note", onBattery ? T.left : T.ifNow);
-  if (changed) refreshHistory();
+  if (changed || back) refreshHistory();
   else if (redraw) drawCharts();
 }
 
@@ -111,7 +112,7 @@ async function refreshHistory() {
   clearTimeout(timer);
   const mine = ++request;
   try {
-    const response = await fetch(`api/history?range=${range}`, { cache: "no-store" });
+    const response = await fetch(`api/history?range=${range}`, { cache: "no-store", signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw new Error();
     const result = await response.json();
     if (mine !== request) return;

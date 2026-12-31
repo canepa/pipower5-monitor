@@ -3,7 +3,8 @@ FROM python:3.13-alpine
 COPY --chown=10001:10001 docker/data /data
 COPY pipower5_monitor /app/pipower5_monitor
 WORKDIR /app
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PM_DB=/data/pipower5-monitor.db
+# SQLITE_TMPDIR: long histories need temporary files, and only /data is writable in a read-only container.
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PM_DB=/data/pipower5-monitor.db SQLITE_TMPDIR=/data
 USER 10001:10001
 VOLUME /data
 EXPOSE 8765
