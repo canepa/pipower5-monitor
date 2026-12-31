@@ -12,7 +12,7 @@ A lightweight, **read-only** web dashboard with history for the [SunFounder PiPo
 - **Supply dips**: when the voltage from the power adapter sags without failing
 - **Phone alerts** (optional): power lost, power back, battery almost empty, through [ntfy](https://ntfy.sh)
 - **Monthly summary**: outages, total time, longest one and supply dips
-- **Light**: about 15 MB of RAM, one small SQLite file, no Python packages to install
+- **Light**: about 25 MB of RAM, one small SQLite file, no Python packages to install
 - **Safe to leave on**: it cannot change settings or shut anything down, and it runs without root
 - Works on phones, follows the light or dark theme, in 10 languages
 - JSON API, ready for [Homepage](https://gethomepage.dev) and similar tools
@@ -38,7 +38,7 @@ sudo ./install.sh
 
 Then open `http://<address of the Pi>:8765/`. To update, run `git pull` and `sudo ./install.sh` again: the history is kept.
 
-To remove it, run `sudo ./uninstall.sh`. Add `--purge` to delete the history too.
+To remove it, run `sudo ./uninstall.sh`. Add `--purge` to delete the history and the settings too.
 
 ### Docker
 
@@ -46,7 +46,7 @@ To remove it, run `sudo ./uninstall.sh`. Add `--purge` to delete the history too
 mkdir pipower5-monitor && cd pipower5-monitor
 curl -fLO https://raw.githubusercontent.com/canepa/pipower5-monitor/main/compose.yaml
 echo "I2C_GID=$(stat -c %g /dev/i2c-1)" > .env
-echo "TZ=$(cat /etc/timezone 2>/dev/null || echo UTC)" >> .env
+echo "TZ=$(timedatectl show -p Timezone --value 2>/dev/null || echo UTC)" >> .env
 docker compose up -d
 ```
 
@@ -101,7 +101,7 @@ docker exec pipower5-monitor python3 -m pipower5_monitor --test-alert
 
 You get an alert when the power has been out for 10 seconds, when it comes back, and when the battery is within 10 points of the automatic shutdown. Shorter interruptions are only logged. The text contains the time or duration and the battery level, nothing else.
 
-During an outage the alert can only leave if the router and the Internet connection still work. Otherwise the program keeps trying, and you get only the latest news once the connection is back. If your router has no UPS, that is the "power came back" alert, with the time and the length of the outage; you can set `PM_ALERTS=back,low`.
+During an outage the alert can only leave if the router and the Internet connection still work. Otherwise the program keeps trying for 24 hours, and you get only the latest news once the connection is back. If your router has no UPS, that is the "power came back" alert, with the time and the length of the outage; you can set `PM_ALERTS=back,low`.
 
 ## Languages
 

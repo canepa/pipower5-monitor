@@ -5,7 +5,7 @@ After=network.target time-set.target
 [Service]
 ExecStart=/usr/bin/python3 -m pipower5_monitor
 WorkingDirectory=/opt/pipower5-monitor
-Environment=PM_DB=/var/lib/pipower5-monitor/pipower5-monitor.db PYTHONDONTWRITEBYTECODE=1
+Environment=PM_DB=/var/lib/pipower5-monitor/pipower5-monitor.db PYTHONDONTWRITEBYTECODE=1 MALLOC_ARENA_MAX=1
 EnvironmentFile=-/etc/default/pipower5-monitor
 StateDirectory=pipower5-monitor
 Restart=always

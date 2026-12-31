@@ -11,9 +11,10 @@
 </head>
 <body>
 <main>
+  <p id="announce" class="unseen" role="status"></p>
   <header>
     <h1>PiPower 5 <span id="demo" hidden></span></h1>
-    <div class="side"><p id="updated" role="status"></p><select id="lang"></select></div>
+    <div class="side"><p id="updated"></p><select id="lang"></select></div>
   </header>
 
   <section class="tiles" id="live">
@@ -83,7 +84,7 @@
     </section>
 
     <section class="card">
-      <h2 data-t="dips"></h2>
+      <h2><span data-t="dips"></span> <span class="note" id="dips-shown"></span></h2>
       <p class="note" data-t="dipsAbout"></p>
       <p id="no-dips" class="note" data-t="noDips"></p>
       <div class="scroll tall"><table id="dip-table"></table></div>

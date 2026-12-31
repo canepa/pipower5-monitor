@@ -1,3 +1,3 @@
 """Lightweight, read-only web dashboard with history for the SunFounder PiPower 5 UPS."""
 
-__version__ = "1.3.2"
+__version__ = "1.4.0"

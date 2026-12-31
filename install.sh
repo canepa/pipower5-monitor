@@ -6,7 +6,11 @@ cd "$(dirname "$0")"
 fail() { echo "Error: $*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || fail "run it with sudo"
 /usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' || fail "Python 3.9 or later is needed"
-ls /dev/i2c-* >/dev/null 2>&1 || fail "I2C is off: enable it with 'raspi-config nonint do_i2c 0', then reboot"
+
+# The value of a setting, without the optional quotes.
+setting() { sed -n "s/^$1=//p" /etc/default/pipower5-monitor 2>/dev/null | tail -n 1 | tr -d "\"' "; }
+bus=$(setting PM_I2C_BUS)
+[ -e "/dev/i2c-${bus:-1}" ] || fail "/dev/i2c-${bus:-1} is missing: enable it with 'raspi-config nonint do_i2c 0', then reboot"
 getent group i2c >/dev/null || fail "the 'i2c' group does not exist"
 
 rm -rf /opt/pipower5-monitor/pipower5_monitor
@@ -35,12 +39,14 @@ systemctl daemon-reload
 systemctl enable --quiet pipower5-monitor
 systemctl restart pipower5-monitor
 
-port=$(sed -n 's/^PM_PORT=//p' /etc/default/pipower5-monitor | tail -n 1)
-url="http://127.0.0.1:${port:-8765}"
+port=$(setting PM_PORT)
+host=$(setting PM_HOST)
+case "$host" in ""|0.0.0.0) host=127.0.0.1; shown=$(hostname -I | cut -d' ' -f1) ;; *) shown=$host ;; esac
+url="http://$host:${port:-8765}"
 for _ in 1 2 3 4 5 6 7 8 9 10; do
     sleep 1
     if /usr/bin/python3 -c "import sys,urllib.request as u; u.urlopen(sys.argv[1], timeout=3)" "$url/healthz" 2>/dev/null; then
-        echo "Running: http://$(hostname -I | cut -d' ' -f1):${port:-8765}/"
+        echo "Running: http://$shown:${port:-8765}/"
         exit 0
     fi
 done

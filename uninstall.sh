@@ -10,5 +10,6 @@ if [ "${1:-}" = "--purge" ]; then
     rm -rf /var/lib/private/pipower5-monitor /var/lib/pipower5-monitor /etc/default/pipower5-monitor
     echo "Removed, history included."
 else
-    echo "Removed. The history is still in /var/lib/private/pipower5-monitor (delete it with --purge)."
+    echo "Removed. Still there: the history in /var/lib/private/pipower5-monitor, and the settings with the"
+    echo "alert address in /etc/default/pipower5-monitor. To delete them too, use --purge."
 fi

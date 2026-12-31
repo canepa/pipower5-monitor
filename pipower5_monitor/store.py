@@ -155,6 +155,16 @@ class Store:
             months[key(row["start"])]["dips"] += 1
         return [{"month": name, **entry} for name, entry in months.items()]
 
+    @staticmethod
+    def _edges(start, now, bucket):
+        """Where the intervals begin. Days begin at local midnight, also when daylight saving time changes."""
+        if bucket < 86400:
+            offset = time.localtime(now).tm_gmtoff
+            return range((start + offset) // bucket * bucket - offset, now + 1, bucket)
+        year, month, day = time.localtime(start)[:3]
+        days = (int(time.mktime((year, month, day + i, 0, 0, 0, 0, 0, -1))) for i in range((now - start) // 86400 + 3))
+        return [ts for ts in days if ts <= now]
+
     def history(self, range_name, now=None):
         now = int(time.time() if now is None else now)
         start = now - RANGES[range_name]
@@ -164,19 +174,21 @@ class Store:
                 start = max(start, first)
             span = now - start
             bucket = next((b for b in BUCKETS if span / b <= MAX_POINTS), BUCKETS[-1])
-            offset = time.localtime(now).tm_gmtoff  # align daily buckets to local midnight
-            rows = db.execute(
-                """SELECT (ts + :off) / :b * :b - :off AS t,
-                    sum(battery * n) / sum(n), min(battery),
-                    sum(input_w * n) / sum(n), sum(output_w * n) / sum(n), max(output_max)
-                FROM minutes WHERE ts >= :start AND ts <= :now GROUP BY 1 ORDER BY 1""",
-                {"off": offset, "b": bucket, "start": start, "now": now},
-            ).fetchall()
-            total = db.execute(
-                """SELECT sum(input_wh), sum(output_wh), sum(output_w * n) / sum(n), max(output_max)
-                FROM minutes WHERE ts >= ? AND ts <= ?""",
-                (start, now),
-            ).fetchone()
+            edges = [*self._edges(start, now, bucket), now + 1]
+            points, total, peak = [], [0] * 4, None
+            for left, right in zip(edges, edges[1:]):
+                # One indexed lookup per interval: much faster than GROUP BY, which has to sort every row.
+                lowest, highest, *sums = db.execute(
+                    """SELECT min(battery), max(output_max), sum(n), sum(battery * n), sum(input_w * n),
+                        sum(output_w * n), sum(input_wh), sum(output_wh)
+                    FROM minutes WHERE ts >= ? AND ts < ?""",
+                    (max(left, start), right),
+                ).fetchone()
+                n, battery, input_w, output_w, input_wh, output_wh = sums
+                if n:
+                    points.append((left, battery / n, lowest, input_w / n, output_w / n, highest))
+                    total = [a + b for a, b in zip(total, (n, output_w, input_wh, output_wh))]
+                    peak = highest if peak is None else max(peak, highest)
             outages = [
                 dict(row)
                 for row in db.execute(
@@ -209,12 +221,12 @@ class Store:
             "end": now,
             "bucket": bucket,
             "columns": ["ts", "battery", "battery_min", "input_w", "output_w", "output_max"],
-            "points": [[row[0], *(r(v) for v in tuple(row)[1:])] for row in rows],
+            "points": [[row[0], *(r(v) for v in row[1:])] for row in points],
             "summary": {
-                "input_wh": r(total[0]),
-                "output_wh": r(total[1]),
-                "output_avg_w": r(total[2]),
-                "output_max_w": r(total[3]),
+                "input_wh": r(total[2]) if points else None,
+                "output_wh": r(total[3]) if points else None,
+                "output_avg_w": r(total[1] / total[0]) if points else None,
+                "output_max_w": r(peak),
                 "outages": len(outages),
                 "outage_seconds": round(sum(
                     min(o["end"] or now, now) - max(o["start"], start) for o in outages

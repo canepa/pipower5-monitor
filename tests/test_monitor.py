@@ -116,6 +116,26 @@ class HistoryTest(Base):
         for name in ("day", "week", "month", "year"):
             self.assertLessEqual(len(self.store.history(name, T0)["points"]), 402)
 
+    def test_days_begin_at_midnight_all_year(self):
+        old = os.environ.get("TZ")
+
+        def restore():
+            os.environ.pop("TZ") if old is None else os.environ.update(TZ=old)
+            time.tzset()
+
+        self.addCleanup(restore)
+        os.environ["TZ"] = "Europe/Rome"
+        time.tzset()
+        now = int(time.mktime((2026, 12, 31, 12, 0, 0, 0, 0, -1)))
+        rows = [(now - i * 3600, 12, 99, 8, 6, 5 + i % 3, 7, 0.1, 0.08) for i in range(360 * 24)]
+        with self.store.db:
+            self.store.db.executemany("INSERT INTO minutes VALUES (?,?,?,?,?,?,?,?,?)", rows)
+        h = self.store.history("year", now)
+        self.assertEqual({time.localtime(p[0])[3:5] for p in h["points"]}, {(0, 0)})
+        self.assertIn(len(h["points"]), (360, 361))
+        self.assertAlmostEqual(h["summary"]["output_wh"], len(rows) * 0.08, 1)
+        self.assertAlmostEqual(h["summary"]["output_avg_w"], sum(r[5] for r in rows) / len(rows), 2)
+
     def test_retention(self):
         self.run_ticks(T0, 120)
         self.sampler.flush()

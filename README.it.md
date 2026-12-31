@@ -12,7 +12,7 @@ Cruscotto web leggero e in **sola lettura**, con storico, per l'UPS [SunFounder 
 - **Cali dell'alimentatore**: quando la tensione che fornisce si abbassa senza mancare del tutto
 - **Avvisi sul telefono** (facoltativi): corrente assente, corrente tornata, batteria quasi scarica, tramite [ntfy](https://ntfy.sh)
 - **Riepilogo mensile**: blackout, tempo totale, il più lungo e cali dell'alimentatore
-- **Leggero**: circa 15 MB di RAM, un piccolo file SQLite, nessun pacchetto Python da installare
+- **Leggero**: circa 25 MB di RAM, un piccolo file SQLite, nessun pacchetto Python da installare
 - **Sicuro da lasciare acceso**: non può cambiare impostazioni né spegnere nulla, e gira senza root
 - Funziona da telefono, segue il tema chiaro o scuro, in 10 lingue
 - API JSON, pronta per [Homepage](https://gethomepage.dev) e strumenti simili
@@ -38,7 +38,7 @@ sudo ./install.sh
 
 Poi apri `http://<indirizzo del Raspberry>:8765/`. Per aggiornare, esegui `git pull` e di nuovo `sudo ./install.sh`: lo storico resta.
 
-Per rimuoverlo, esegui `sudo ./uninstall.sh`. Con `--purge` cancelli anche lo storico.
+Per rimuoverlo, esegui `sudo ./uninstall.sh`. Con `--purge` cancelli anche lo storico e le impostazioni.
 
 ### Docker
 
@@ -46,7 +46,7 @@ Per rimuoverlo, esegui `sudo ./uninstall.sh`. Con `--purge` cancelli anche lo st
 mkdir pipower5-monitor && cd pipower5-monitor
 curl -fLO https://raw.githubusercontent.com/canepa/pipower5-monitor/main/compose.yaml
 echo "I2C_GID=$(stat -c %g /dev/i2c-1)" > .env
-echo "TZ=$(cat /etc/timezone 2>/dev/null || echo Europe/Rome)" >> .env
+echo "TZ=$(timedatectl show -p Timezone --value 2>/dev/null || echo Europe/Rome)" >> .env
 docker compose up -d
 ```
 
@@ -101,7 +101,7 @@ docker exec pipower5-monitor python3 -m pipower5_monitor --test-alert
 
 L'avviso arriva quando la corrente manca da 10 secondi, quando torna e quando alla batteria restano 10 punti prima dello spegnimento automatico. Le interruzioni più brevi vengono solo registrate. Il testo contiene l'ora o la durata e il livello della batteria, nient'altro.
 
-Durante un blackout l'avviso parte solo se il router e Internet funzionano ancora. Altrimenti il programma continua a riprovare e, quando la connessione torna, ricevi solo l'ultima notizia. Se il router non ha un UPS, è l'avviso di corrente tornata, con l'ora e la durata del blackout; puoi impostare `PM_ALERTS=back,low`.
+Durante un blackout l'avviso parte solo se il router e Internet funzionano ancora. Altrimenti il programma continua a riprovare per 24 ore e, quando la connessione torna, ricevi solo l'ultima notizia. Se il router non ha un UPS, è l'avviso di corrente tornata, con l'ora e la durata del blackout; puoi impostare `PM_ALERTS=back,low`.
 
 ## Lingue
 

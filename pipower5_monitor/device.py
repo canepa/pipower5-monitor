@@ -98,23 +98,35 @@ class PiPower5:
     def __init__(self, bus=1, address=ADDRESS):
         self.path = f"/dev/i2c-{bus}"
         self.address = address
+        self._fd = None  # kept open between readings; this does not lock the bus
+        self._requests = {}
 
-    def _read_registers(self, register, length):
+    def _request(self, register, length):
         reg = (ctypes.c_uint8 * 1)(register)
         out = (ctypes.c_uint8 * length)()
         msgs = (_Msg * 2)(
             _Msg(self.address, 0, 1, reg),
             _Msg(self.address, I2C_M_RD, length, out),
         )
+        return _RdwrData(msgs, 2), out
+
+    def _read_registers(self, register, length):
+        if register not in self._requests:
+            self._requests[register] = self._request(register, length)
+        request, out = self._requests[register]
         try:
-            fd = os.open(self.path, os.O_RDWR | os.O_CLOEXEC)
-            try:
-                fcntl.ioctl(fd, I2C_RDWR, _RdwrData(msgs, 2))
-            finally:
-                os.close(fd)
+            if self._fd is None:
+                self._fd = os.open(self.path, os.O_RDWR | os.O_CLOEXEC)
+            fcntl.ioctl(self._fd, I2C_RDWR, request)
         except OSError as err:
+            self.close()  # the next reading starts afresh
             raise DeviceError(f"{self.path}: {err.strerror}") from err
         return bytes(out)
+
+    def close(self):
+        if self._fd is not None:
+            os.close(self._fd)
+            self._fd = None
 
     def read(self):
         return parse_block(self._read_registers(REG_BLOCK, BLOCK_LEN))

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.0
+
+- An outage is easier to notice: the power tile changes colour, and the title of the browser tab shows a warning.
+- Tables fit on a phone screen.
+- The year view needs less than half the processing, and long ranges are refreshed less often.
+  A page in the background hardly asks for data.
+- Refreshing no longer closes the chart values you are reading, and changing language keeps the chosen range.
+- Fixed: in the year view, days could begin at 11 pm or 1 am and show the wrong date.
+- The list of supply dips says when it shows only the latest 100.
+- Better with screen readers: only real changes are announced, and chart values are read out.
+- The installer checks the configured I2C bus, address and port. The service uses less memory.
+
 ## 1.3.2
 
 - Fixed: with a full disk, outages were not detected, no alerts were sent and the page kept showing old values.

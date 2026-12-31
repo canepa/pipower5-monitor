@@ -21,6 +21,7 @@ const T = TEXT[LANG];
 T.powerTitle = `${T.power} (W)`;
 T.batteryTitle = `${T.battery} (%)`;
 const fill = (text, value) => text.replace("{}", () => value);
+const TITLE = document.title;
 const RANGES = ["day", "week", "month", "year"];
 
 const $ = id => document.getElementById(id);
@@ -41,6 +42,7 @@ function duration(sec) {
   const min = Math.round(sec / 60);
   return min < 60 ? `${min} ${T.m}` : `${Math.floor(min / 60)} ${T.h} ${min % 60} ${T.m}`;
 }
+const announce = text => { if ($("announce").textContent !== text) set("announce", text); }; // for screen readers
 const set = (id, text) => { $(id).textContent = text; };
 
 function html(tag, className, text) {
@@ -59,6 +61,7 @@ function svg(tag, attributes, parent) {
 /* ---------- live state ---------- */
 
 let live = null;
+let statusTimer;
 
 async function refreshStatus() {
   try {
@@ -68,8 +71,12 @@ async function refreshStatus() {
   } catch (err) {
     $("live").classList.add("offline");
     set("updated", err.message === "offline" ? T.offline : T.unreachable);
+    announce($("updated").textContent);
+    document.title = TITLE;
   }
-  setTimeout(refreshStatus, 5000);
+  clearTimeout(statusTimer);
+  // In the background, just often enough for the title to tell about an outage.
+  statusTimer = setTimeout(refreshStatus, document.hidden ? 30000 : 5000);
 }
 
 function showStatus(s) {
@@ -90,6 +97,9 @@ function showStatus(s) {
   set("battery-note", `${num(s.battery_voltage, 2)} V` +
     (s.shutdown_percent == null ? "" : ` · ${fill(T.shutdown, s.shutdown_percent + "%")}`));
   set("source", onBattery ? `⚠ ${T.onBattery}` : T.ac);
+  $("source").closest(".tile").classList.toggle("alarm", onBattery);
+  document.title = onBattery ? `⚠ ${T.onBattery} ${s.battery_percent}%` : TITLE;
+  if (changed || back) announce($("source").textContent);
   set("source-note", onBattery ? T.discharging : s.charging ? T.charging : T.idle);
   for (const side of ["input", "output"]) {
     set(side, `${num(s[side + "_power"])} W`);
@@ -107,9 +117,12 @@ let range = RANGES.includes(params.get("range")) ? params.get("range") : "day";
 let data = null;
 let request = 0;
 let timer;
+let due = false; // a refresh was skipped because the page was hidden
 
 async function refreshHistory() {
   clearTimeout(timer);
+  due = false;
+  let wait = 60;
   const mine = ++request;
   try {
     const response = await fetch(`api/history?range=${range}`, { cache: "no-store", signal: AbortSignal.timeout(30000) });
@@ -118,18 +131,23 @@ async function refreshHistory() {
     if (mine !== request) return;
     data = result;
     showHistory();
+    wait = Math.max(60, Math.min(data.bucket, 900)); // long ranges change slowly
     $("history").classList.remove("loading");
   } catch {
     if (mine !== request) return;
     $("history").classList.add("loading");
   }
-  timer = setTimeout(refreshHistory, 60000);
+  timer = setTimeout(() => { if (document.hidden) due = true; else refreshHistory(); }, wait * 1000);
 }
 
 function table(element, head, rows) {
   const tr = (cells, tag) => {
     const row = html("tr");
-    for (const cell of cells) row.append(html(tag, "", cell));
+    cells.forEach((cell, i) => {
+      const e = html(tag, "", cell);
+      if (tag === "td") e.dataset.label = head[i]; // the heading, where a narrow screen has no room for columns
+      row.append(e);
+    });
     return row;
   };
   const thead = html("thead"), tbody = html("tbody");
@@ -149,6 +167,7 @@ function showHistory() {
 
   set("dips", s.dips);
   set("dips-note", s.dips ? fill(T.lowest, `${num(s.dip_lowest_v, 2)} V`) : "");
+  set("dips-shown", s.dips > data.dips.length ? `${data.dips.length} / ${s.dips}` : "");
   $("no-dips").hidden = data.dips.length > 0;
   $("dip-table").hidden = !data.dips.length;
   table($("dip-table"), [T.start, T.duration, T.lowestV, T.normalV], data.dips.map(d => [
@@ -172,10 +191,14 @@ function showHistory() {
   drawCharts();
 }
 
+// The middle of a day is on the right date even if the browser and the Raspberry Pi are in different time zones.
+const pointTime = p => data.bucket >= 86400
+  ? date(p[0] + data.bucket / 2, { weekday: "short", day: "numeric", month: "short" }) : fullDate(p[0]);
+
 function showTable() {
   if (!data) return;
   table($("data-table"), [T.time, `${T.input} (W)`, `${T.output} (W)`, `${T.maxOutput} (W)`, T.batteryTitle],
-    data.points.toReversed().map(p => [fullDate(p[0]), num(p[3]), num(p[4]), num(p[5]), num(p[1], 0)]));
+    [...data.points].reverse().map(p => [pointTime(p), num(p[3]), num(p[4]), num(p[5]), num(p[1], 0)]));
 }
 
 /* ---------- charts ---------- */
@@ -206,7 +229,8 @@ function timeTicks(start, end, count) {
   const options = step >= 86400 ? { day: "numeric", month: "short" }
     : end - start > 100000 ? { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }
     : { hour: "2-digit", minute: "2-digit" };
-  return ticks.map(t => [t, date(t, options)]);
+  // Two hours later, a midnight moved by daylight saving time is still on the right date.
+  return ticks.map(t => [t, date(step >= 86400 ? t + 7200 : t, options)]);
 }
 
 function draw(box, chart) {
@@ -277,8 +301,8 @@ function draw(box, chart) {
     const p = points[selected], px = x(middle(p));
     cross.setAttribute("x1", px);
     cross.setAttribute("x2", px);
-    tip.replaceChildren(html("div", "when", data.bucket >= 86400
-      ? date(p[0], { weekday: "short", day: "numeric", month: "short" }) : fullDate(p[0])));
+    tip.replaceChildren(html("div", "when", pointTime(p)));
+    box.shown = p[0];
     chart.series.forEach((s, i) => {
       dots[i].setAttribute("cx", px);
       dots[i].setAttribute("cy", y(p[s.column]));
@@ -293,6 +317,7 @@ function draw(box, chart) {
     tip.style.left = `${px + 12 + tip.offsetWidth > W ? Math.max(0, px - 12 - tip.offsetWidth) : px + 12}px`;
   }
   function hide() {
+    box.shown = null;
     hover.setAttribute("visibility", "hidden");
     tip.hidden = true;
   }
@@ -312,10 +337,17 @@ function draw(box, chart) {
   root.addEventListener("blur", hide);
   root.addEventListener("keydown", event => {
     const move = { ArrowLeft: -1, ArrowRight: 1, PageUp: -20, PageDown: 20 }[event.key];
-    if (move) { event.preventDefault(); show(selected + move); }
+    if (move) { event.preventDefault(); show(selected + move); announce([...tip.children].map(e => [...e.childNodes].map(n => n.textContent).join(" ").trim()).join(", ")); }
     else if (event.key === "Escape") hide();
   });
+  // A refresh must not take away the focus, or the values someone is reading.
+  const shown = box.shown, focused = box.contains(document.activeElement);
   box.replaceChildren(root, tip);
+  if (focused) root.focus({ preventScroll: true });
+  if (shown != null) {
+    const index = points.findIndex(p => p[0] >= shown);
+    show(index < 0 ? points.length - 1 : index);
+  }
 }
 
 /* ---------- start ---------- */
@@ -345,14 +377,26 @@ buttons.forEach(b => {
   b.textContent = T[b.dataset.range];
   b.addEventListener("click", () => {
     range = b.dataset.range;
+    params.set("range", range);
+    history.replaceState(null, "", `?${params}`);
     mark();
     $("history").classList.add("loading");
     refreshHistory();
   });
 });
 $("data").addEventListener("toggle", () => { if ($("data").open) showTable(); });
-let resize;
-addEventListener("resize", () => { clearTimeout(resize); resize = setTimeout(drawCharts, 100); });
+let resize, width = innerWidth;
+addEventListener("resize", () => {
+  if (innerWidth === width) return; // only the address bar of a phone browser
+  width = innerWidth;
+  clearTimeout(resize);
+  resize = setTimeout(drawCharts, 100);
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  refreshStatus();
+  if (due) refreshHistory();
+});
 mark();
 refreshStatus();
 refreshHistory();
